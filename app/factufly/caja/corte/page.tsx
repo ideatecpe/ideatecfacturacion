@@ -36,7 +36,7 @@ interface CorteDiario {
   dineroInicial: number;
   ventasEfectivo: number;
   totalRetiros: number;
-  /** Efectivo que entró al cajón sin ser venta (ingresos de Gastos e ingresos). */
+  /** Efectivo que entró al cajón sin ser venta (Mover dinero → Ingresar, o Gastos e ingresos). */
   totalIngresos?: number;
   efectivoEsperado: number;
   ventasTotales: number;

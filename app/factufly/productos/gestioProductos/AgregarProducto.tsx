@@ -26,6 +26,10 @@ import { useProductosBaseDisponiblesLista } from "./useProductosBaseDisponiblesL
 import { useSearchProductosBaseDisponiblesLista } from "./useSearchProductosBaseDisponiblesLista";
 import ModalAgregarCategoria from "./ModalAgregarCategoria";
 import ModalCatalogoSunat from "./ModalCatalogoSunat";
+import PreciosPorCantidadCampos, {
+  filasAPreciosCantidad,
+  preciosCantidadConErrores,
+} from "./PreciosPorCantidadCampos";
 import { SelectConAgregar } from "@/app/components/ui/SelectConAgregar";
 import { SelectConBuscador } from "@/app/components/ui/SelectConBuscador";
 import { generarEAN13Interno, formatoBarcodeSeguro } from "./barcodeFormato";
@@ -65,6 +69,7 @@ const emptyForm: NuevoProducto = {
   factorConversion: null,
   precioMayorista: null,
   cantidadMinimaMayorista: null,
+  preciosCantidad: [],
   enPromocion: false,
   porcentajeDescuento: null,
   usuarioId: null,
@@ -702,6 +707,14 @@ export default function AgregarProducto({
     }
 
     if (form.esPaquete && !form.productoBaseId) newErrors.productoBaseId = true;
+    if (
+      config?.isStock &&
+      form.tipoProducto === "BIEN" &&
+      preciosCantidadConErrores(form.precioUnitario, form.preciosCantidad)
+    ) {
+      newErrors.preciosCantidad = true;
+      setShowOpcionesAvanzadas(true);
+    }
     if (form.esPaquete && (!form.factorConversion || form.factorConversion < 2 || !Number.isInteger(form.factorConversion))) newErrors.factorConversion = true;
 
     // Sin costo, el stock inicial genera un lote PEPS con costo 0 que luego se arrastra en
@@ -733,6 +746,10 @@ export default function AgregarProducto({
       // desde el módulo de Compras a Proveedor.
       stock: config?.isStock && form.tipoProducto === "BIEN" ? (form.stock ?? 0) : null,
       costoUnitario: config?.isStock && form.tipoProducto === "BIEN" ? form.costoUnitario : null,
+      preciosCantidad:
+        config?.isStock && form.tipoProducto === "BIEN"
+          ? filasAPreciosCantidad(form.preciosCantidad)
+          : [],
       // Campo informativo: solo aplica si la empresa maneja stock.
       ubicacionTienda: config?.isStock ? form.ubicacionTienda : null,
       alertaVencimientoActiva:
@@ -1548,7 +1565,7 @@ export default function AgregarProducto({
               className="w-full flex items-center justify-between px-4 py-2.5 bg-gray-50 hover:bg-gray-100 transition-colors text-left cursor-pointer"
             >
               <span className="text-xs font-bold text-gray-500 uppercase">
-                Opciones avanzadas <span className="text-gray-400 font-normal normal-case">(Código SUNAT, Mayorista, Promoción)</span>
+                Opciones avanzadas <span className="text-gray-400 font-normal normal-case">(Código SUNAT, Mayorista, Precios por cantidad, Promoción)</span>
               </span>
               <ChevronDown
                 className={`w-4 h-4 text-gray-400 transition-transform ${showOpcionesAvanzadas ? "rotate-180" : ""}`}
@@ -1634,6 +1651,19 @@ export default function AgregarProducto({
                           showError={false}
                         />
                       </div>
+                    </div>
+
+                    {/* Precios por cantidad (paquetes) */}
+                    <div className="pt-2 border-t border-gray-100">
+                      <PreciosPorCantidadCampos
+                        filas={form.preciosCantidad ?? []}
+                        onChange={(filas) => {
+                          setForm((prev) => ({ ...prev, preciosCantidad: filas }));
+                          if (errors.preciosCantidad) setErrors((prev) => ({ ...prev, preciosCantidad: false }));
+                        }}
+                        precioUnitario={form.precioUnitario}
+                        unidad={form.esPaquete ? "paquetes" : "unidades"}
+                      />
                     </div>
 
                     {/* Promoción */}

@@ -69,7 +69,7 @@ export interface CajaEstado {
 export interface CajaRetiro {
   cajaRetiroId: number;
   cajaTurnoId: number;
-  /** "RETIRO" (sale efectivo) o "INGRESO" (entra efectivo, desde Gastos e ingresos). */
+  /** "RETIRO" (sale efectivo) o "INGRESO" (entra efectivo: desde Mover dinero o desde Gastos e ingresos). */
   tipo?: "RETIRO" | "INGRESO";
   monto: number;
   motivo: string;
@@ -85,7 +85,7 @@ export interface CuadreTurno {
   saldoInicial: number;
   ventasEfectivo: number;
   totalRetiros: number;
-  /** Efectivo que entró al cajón sin ser venta (ingresos de Gastos e ingresos). */
+  /** Efectivo que entró al cajón sin ser venta (Mover dinero → Ingresar, o Gastos e ingresos). */
   totalIngresos?: number;
   efectivoEsperado: number;
   totalVentas: number;
@@ -256,15 +256,34 @@ export function useCaja({ autoIniciarTurno = false, activo = true }: Opciones = 
     [headers, refrescar],
   );
 
-  const registrarRetiro = useCallback(
-    async (cajaTurnoId: number, monto: number, motivo: string, gastoCategoriaId?: number | null) => {
-      const res = await fetchCaja("Retirar efectivo", `${BASE_URL}/api/Caja/retiro`, {
+  /**
+   * Movimiento de efectivo del turno que no es venta: RETIRO (sale del cajón) o
+   * INGRESO (entra al cajón). Ambos los toma el cuadre; no dependen del módulo Gastos.
+   */
+  const registrarMovimiento = useCallback(
+    async (
+      cajaTurnoId: number,
+      tipo: "RETIRO" | "INGRESO",
+      monto: number,
+      motivo: string,
+      gastoCategoriaId?: number | null,
+    ) => {
+      const esIngreso = tipo === "INGRESO";
+      const res = await fetchCaja(esIngreso ? "Ingresar efectivo" : "Retirar efectivo", `${BASE_URL}/api/Caja/retiro`, {
         method: "POST",
         headers: headers(),
         // Con gastoCategoriaId el retiro también queda registrado como gasto (módulo Gastos).
-        body: JSON.stringify({ cajaTurnoId, monto, motivo, gastoCategoriaId: gastoCategoriaId ?? null }),
+        body: JSON.stringify({
+          cajaTurnoId,
+          tipo,
+          monto,
+          motivo,
+          gastoCategoriaId: esIngreso ? null : gastoCategoriaId ?? null,
+        }),
       });
-      if (!res.ok) throw new Error(await mensajeDeError(res, "No se pudo registrar el retiro"));
+      if (!res.ok) {
+        throw new Error(await mensajeDeError(res, esIngreso ? "No se pudo registrar el ingreso" : "No se pudo registrar el retiro"));
+      }
 
       const data: CajaEstado = await res.json();
       guardarEstado(data);
@@ -288,5 +307,5 @@ export function useCaja({ autoIniciarTurno = false, activo = true }: Opciones = 
       .finally(() => { iniciandoTurno.current = false; });
   }, [autoIniciarTurno, estado, iniciarTurno]);
 
-  return { estado, loading, error, refrescar, abrirCaja, iniciarTurno, obtenerCuadre, cuadrar, registrarRetiro };
+  return { estado, loading, error, refrescar, abrirCaja, iniciarTurno, obtenerCuadre, cuadrar, registrarMovimiento };
 }

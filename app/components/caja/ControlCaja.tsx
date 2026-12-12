@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Wallet, Lock, AlertTriangle, Banknote, CalendarClock, Loader2 } from "lucide-react";
+import { Wallet, Lock, AlertTriangle, Banknote, CalendarClock, Loader2, ArrowLeftRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useOfflineSales } from "@/app/components/offline/OfflineSalesProvider";
 import { useToast } from "@/app/components/ui/Toast";
@@ -10,7 +10,7 @@ import { Button } from "@/app/components/ui/Button";
 import { useCaja } from "@/hooks/useCaja";
 import { ModalAbrirCaja } from "./ModalAbrirCaja";
 import { ModalCuadrarCaja, soles } from "./ModalCuadrarCaja";
-import { ModalRetiroCaja } from "./ModalRetiroCaja";
+import { ModalMoverDinero, type TipoMovimientoCaja } from "./ModalMoverDinero";
 import { ModalCerrarSesion } from "./ModalCerrarSesion";
 import {
   suscribirEmisionesSegundoPlano,
@@ -20,7 +20,7 @@ import {
 
 /**
  * @param barraConMargen La Caja Autopago va a pantalla completa (sin el margen del
- *   layout), así que su barra de "Retirar efectivo / Cuadrar / Cerrar Caja" debe
+ *   layout), así que su barra de "Mover dinero / Cuadrar / Cerrar Caja" debe
  *   traer su propio margen para no quedar pegada a los bordes.
  */
 export function ControlCaja({ children, barraConMargen = false }: { children: React.ReactNode; barraConMargen?: boolean }) {
@@ -28,14 +28,14 @@ export function ControlCaja({ children, barraConMargen = false }: { children: Re
   const ventasSinSincronizar = cantidadPendientes + cantidadError;
   const { user, logout } = useAuth();
   const sinSucursal = !user?.sucursalID;
-  const { estado, error, abrirCaja, iniciarTurno, obtenerCuadre, cuadrar, registrarRetiro } =
+  const { estado, error, refrescar, abrirCaja, iniciarTurno, obtenerCuadre, cuadrar, registrarMovimiento } =
     useCaja({ autoIniciarTurno: true, activo: isOnline && !sinSucursal });
   const { showToast } = useToast();
   const router = useRouter();
 
   const [abrirAbierto, setAbrirAbierto] = useState(false);
   const [cuadreAbierto, setCuadreAbierto] = useState(false);
-  const [retiroAbierto, setRetiroAbierto] = useState(false);
+  const [moverAbierto, setMoverAbierto] = useState(false);
   const [cerrandoCaja, setCerrandoCaja] = useState(false);
   const [preguntarSesion, setPreguntarSesion] = useState(false);
   const [turnoIdCuadre, setTurnoIdCuadre] = useState<number | null>(null);
@@ -99,10 +99,20 @@ export function ControlCaja({ children, barraConMargen = false }: { children: Re
     }
   };
 
-  const onRetirar = async (monto: number, motivo: string, gastoCategoriaId?: number | null) => {
+  const onMoverDinero = async (
+    tipo: TipoMovimientoCaja,
+    monto: number,
+    motivo: string,
+    gastoCategoriaId?: number | null,
+  ) => {
     if (!estado?.turnoActual) return;
-    await registrarRetiro(estado.turnoActual.cajaTurnoId, monto, motivo, gastoCategoriaId);
-    showToast(gastoCategoriaId ? "Retiro registrado y anotado en Gastos" : "Retiro registrado correctamente", "success");
+    await registrarMovimiento(estado.turnoActual.cajaTurnoId, tipo, monto, motivo, gastoCategoriaId);
+    showToast(
+      tipo === "INGRESO"
+        ? "Ingreso de efectivo registrado"
+        : gastoCategoriaId ? "Retiro registrado y anotado en Gastos" : "Retiro registrado correctamente",
+      "success",
+    );
   };
 
   const onCuadrar = async (efectivoContado: number, observaciones?: string) => {
@@ -130,10 +140,11 @@ export function ControlCaja({ children, barraConMargen = false }: { children: Re
         obtenerCuadre={obtenerCuadre}
         onConfirmar={onCuadrar}
       />
-      <ModalRetiroCaja
-        isOpen={retiroAbierto}
-        onClose={() => setRetiroAbierto(false)}
-        onConfirmar={onRetirar}
+      <ModalMoverDinero
+        isOpen={moverAbierto}
+        onClose={() => setMoverAbierto(false)}
+        saldoEfectivo={estado?.saldoEfectivo ?? 0}
+        onConfirmar={onMoverDinero}
       />
       <ModalCerrarSesion
         isOpen={preguntarSesion}
@@ -287,8 +298,17 @@ export function ControlCaja({ children, barraConMargen = false }: { children: Re
           )}
         </div>
 
-        <Button variant="outline" onClick={() => setRetiroAbierto(true)} className="px-3! py-1.5! text-xs!">
-          Retirar efectivo
+        <Button
+          variant="outline"
+          onClick={() => {
+            // El saldo del modal tiene que ser el de ahora, no el del último refresco.
+            refrescar();
+            setMoverAbierto(true);
+          }}
+          className="px-3! py-1.5! text-xs!"
+        >
+          <ArrowLeftRight className="w-3.5 h-3.5" />
+          Mover dinero
         </Button>
         <Button variant="outline" onClick={() => abrirCuadre(false)} className="px-3! py-1.5! text-xs!">
           Cuadrar Caja

@@ -10,6 +10,7 @@ import {
   ChevronUp,
   ChevronRight,
   ChevronLeft,
+  Layers,
 } from "lucide-react";
 import { Button } from "@/app/components/ui/Button";
 import { ProductoSucursal } from "../../productos/gestioProductos/Producto";
@@ -34,6 +35,9 @@ export interface DetalleVentaItem {
   _stockDisponible?: number | null;
   _precioVentaConIGV?: number;
   _urlImagen?: string | null;
+  /** Precios por cantidad aplicados: "5 por S/ 2.00 + 2 sueltos". */
+  _textoPaquetes?: string | null;
+  _ahorroPaquetes?: number | null;
 }
 
 interface ConfiguracionVenta {
@@ -512,6 +516,19 @@ export default function DetalleVentaCarrito<T extends DetalleVentaItem>({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+
+                  {d._textoPaquetes && (
+                    <p
+                      className="flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 w-fit max-w-full"
+                      title="Precio por cantidad"
+                    >
+                      <Layers className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        {d._textoPaquetes}
+                        {d._ahorroPaquetes ? ` · ahorra ${simbolo} ${fmtMonto(d._ahorroPaquetes)}` : ""}
+                      </span>
+                    </p>
+                  )}
 
                   <div className="flex items-end justify-between gap-2 flex-wrap">
                     <div className="flex items-end gap-2 flex-wrap">

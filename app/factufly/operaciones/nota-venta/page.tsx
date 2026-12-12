@@ -60,6 +60,11 @@ import { useTrabajadoresSucursal } from "../../trabajadores/gestionTrabajadores/
 import { UserCircle, Car } from "lucide-react";
 import MedioDePagoSelector from "../components/MedioDePagoSelector";
 import DetalleVentaCarrito from "../components/DetalleVentaCarrito";
+import {
+  aplicarPreciosCantidadLinea,
+  sinDescuentoPaquetes,
+} from "../components/preciosCantidadLinea";
+import { preciosCantidadEnMoneda, type PrecioCantidad } from "@/lib/preciosPorCantidad";
 import { useEscanerGlobal } from "../useEscanerGlobal";
 import { ModalItemsVelsat } from "@/app/components/modalEmision/Modalitemsvelsat";
 import { obtenerTipoCambioVenta } from "@/app/utils/tipoCambioJsonPe";
@@ -91,6 +96,12 @@ interface DetalleLocal extends Partial<BoletaDetalle> {
   _porcentajeDescuento?: number | null;
   _precioMayoristaEnMoneda?: number | null;
   _cantidadMinimaMayorista?: number | null;
+  /** Precios por cantidad (paquetes) del producto, en la moneda del comprobante. */
+  _preciosCantidadEnMoneda?: PrecioCantidad[] | null;
+  /** El descuento de la línea lo pusieron los paquetes (se recalcula con la cantidad). */
+  _descuentoPorPaquetes?: boolean;
+  _textoPaquetes?: string | null;
+  _ahorroPaquetes?: number | null;
   _precioManual?: boolean;
   _urlImagen?: string | null;
 }
@@ -1696,6 +1707,13 @@ function NotaVentaContent() {
       _porcentajeDescuento: producto.sucursalProducto.porcentajeDescuento,
       _precioMayoristaEnMoneda: precioMayoristaEnMoneda,
       _cantidadMinimaMayorista: producto.sucursalProducto.cantidadMinimaMayorista,
+      _preciosCantidadEnMoneda: preciosCantidadEnMoneda(
+        producto.sucursalProducto.preciosCantidad,
+        boleta.tipoMoneda === "USD" ? tipoCambio : null,
+      ),
+      _descuentoPorPaquetes: false,
+      _textoPaquetes: null,
+      _ahorroPaquetes: null,
       _precioManual: false,
       _urlImagen: producto.urlImagenProducto ?? null,
       ...calc,
@@ -1719,7 +1737,12 @@ function NotaVentaContent() {
   };
 
   const actualizarPrecioVenta = (index: number, nuevoPrecioVenta: number) => {
-    const d = detalles[index];
+    const actual = detalles[index];
+    if (
+      actual?._descuentoPorPaquetes &&
+      Math.abs(nuevoPrecioVenta - (actual._precioVentaConIGV ?? 0)) < 0.0001
+    ) return;
+    const d = sinDescuentoPaquetes(actual);
     if (!d) return;
     const ta = d.tipoAfectacionIGV ?? "10",
       pct = d.porcentajeIGV ?? 18;
@@ -1748,7 +1771,7 @@ function NotaVentaContent() {
   };
 
   const actualizarCantidad = (index: number, cantidad: number) => {
-    const d = detalles[index];
+    const d = sinDescuentoPaquetes(detalles[index]);
     if (!d) return;
 
     let cantidadFinal = cantidad;
@@ -1821,19 +1844,54 @@ function NotaVentaContent() {
       d.codigoTipoDescuento ?? "00",
       d.descuentoUnitario ?? 0,
     );
+
+    // Precios por cantidad: si la combinación de paquetes sale más barata que el
+    // precio de arriba (normal, promoción o mayorista), la línea queda con el precio
+    // normal y el ahorro como descuento. Un precio o descuento puesto a mano manda.
+    const simboloLinea = boleta.tipoMoneda === "USD" ? "$" : "S/";
+    const paquetes =
+      config?.isStock &&
+      !d._precioManual &&
+      d._precioListaEnMoneda != null &&
+      !(d.descuentoUnitario ?? 0) &&
+      (d.codigoTipoDescuento ?? "00") === "00"
+        ? aplicarPreciosCantidadLinea({
+            precioLista: d._precioListaEnMoneda,
+            cantidad: cantidadFinal,
+            paquetes: d._preciosCantidadEnMoneda,
+            incluirIGV: !!d._incluirIGV,
+            tipoAfectacionIGV: d.tipoAfectacionIGV ?? "10",
+            porcentajeIGV: d.porcentajeIGV ?? 18,
+            totalActual: calc.totalVentaItem,
+            simbolo: simboloLinea,
+          })
+        : null;
+
     const nuevos = [...detalles];
-    nuevos[index] = {
-      ...d,
-      cantidad: cantidadFinal,
-      _precioBase: precioBase,
-      _precioVentaConIGV: precioVentaConIGV,
-      ...calc,
-    };
+    nuevos[index] = paquetes
+      ? {
+          ...d,
+          cantidad: cantidadFinal,
+          _precioBase: paquetes.precioBase,
+          _precioVentaConIGV: paquetes.precioVentaConIGV,
+          ...paquetes.campos,
+          codigoTipoDescuento: "00",
+          _descuentoPorPaquetes: true,
+          _textoPaquetes: paquetes.texto,
+          _ahorroPaquetes: paquetes.ahorro,
+        }
+      : {
+          ...d,
+          cantidad: cantidadFinal,
+          _precioBase: precioBase,
+          _precioVentaConIGV: precioVentaConIGV,
+          ...calc,
+        };
     setDetalles(nuevos);
   };
 
   const actualizarDescuento = (index: number, descuentoUnitario: number) => {
-    const d = detalles[index];
+    const d = sinDescuentoPaquetes(detalles[index]);
     if (!d) return;
     const calc = calcularDetalle(
       d._precioBase ?? d.precioUnitario ?? 0,
@@ -1850,7 +1908,7 @@ function NotaVentaContent() {
   };
 
   const actualizarPorcentajeIGV = (index: number, porcentaje: number) => {
-    const d = detalles[index];
+    const d = sinDescuentoPaquetes(detalles[index]);
     if (!d) return;
     const ta = d.tipoAfectacionIGV ?? "10",
       pv = d._precioVentaConIGV ?? d.precioVenta ?? 0;
@@ -1878,7 +1936,7 @@ function NotaVentaContent() {
   const actualizarTipoAfectacion = (index: number, tipoAfectacion: string) => {
     setDetalles((prev) => {
       const nuevos = [...prev];
-      const actual = prev[index];
+      const actual = sinDescuentoPaquetes(prev[index]);
       const precioBase =
         actual._precioBaseOriginal ??
         actual._precioBase ??
@@ -1916,7 +1974,7 @@ function NotaVentaContent() {
   };
 
   const actualizarCodigoDescuento = (index: number, codigo: string) => {
-    const d = detalles[index];
+    const d = sinDescuentoPaquetes(detalles[index]);
     if (!d) return;
     const calc = calcularDetalle(
       d._precioBase ?? d.precioUnitario ?? 0,
@@ -4762,7 +4820,8 @@ function NotaVentaContent() {
                       const nueva = e.target.value, anterior = boleta.tipoMoneda ?? "PEN";
                       setBoleta((prev) => ({ ...prev, tipoMoneda: nueva }));
                       if (detalles.length > 0) {
-                        setDetalles((prev) => prev.map((d) => {
+                        setDetalles((prev) => prev.map((d0) => {
+                          const d = sinDescuentoPaquetes(d0);
                           const pb = d._precioBase ?? 0;
                           const npb = nueva === "USD" && anterior === "PEN" ? parseFloat((pb / tipoCambio).toFixed(6)) : nueva === "PEN" && anterior === "USD" ? parseFloat((pb * tipoCambio).toFixed(6)) : pb;
                           const ta = d.tipoAfectacionIGV ?? "10", pct = d.porcentajeIGV ?? 18;

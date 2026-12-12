@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Banknote, Receipt } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Receipt } from "lucide-react";
 import { Modal } from "@/app/components/ui/Modal";
 import { Button } from "@/app/components/ui/Button";
 import { InputBase } from "@/app/components/ui/InputBase";
@@ -10,19 +10,56 @@ import { useConfiguracion } from "@/hooks/useConfiguracion";
 import { useApiGastos } from "@/app/factufly/gastos/gestionGastos/useGastos";
 import type { CategoriaGasto } from "@/app/factufly/gastos/gestionGastos/tipos";
 import { IconoGasto } from "@/app/factufly/gastos/gestionGastos/iconosGasto";
+import { soles } from "./ModalCuadrarCaja";
+
+export type TipoMovimientoCaja = "INGRESO" | "RETIRO";
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  /** gastoCategoriaId: si el retiro también es un gasto (módulo Gastos activo). */
-  onConfirmar: (monto: number, motivo: string, gastoCategoriaId?: number | null) => Promise<void>;
+  /** Efectivo que hay ahora en el cajón: un retiro no puede pasarlo. */
+  saldoEfectivo: number;
+  /** gastoCategoriaId: solo en retiros, si además es un gasto (módulo Gastos activo). */
+  onConfirmar: (
+    tipo: TipoMovimientoCaja,
+    monto: number,
+    motivo: string,
+    gastoCategoriaId?: number | null,
+  ) => Promise<void>;
 }
 
-export function ModalRetiroCaja({ isOpen, onClose, onConfirmar }: Props) {
+const TEXTOS: Record<TipoMovimientoCaja, {
+  ayuda: string;
+  monto: string;
+  motivo: string;
+  faltaMotivo: string;
+  boton: string;
+  guardando: string;
+}> = {
+  INGRESO: {
+    ayuda: "Registra efectivo que entra al cajón sin ser una venta (ej. alguien te paga una deuda). Se suma al efectivo esperado de tu turno.",
+    monto: "Monto a ingresar (S/)",
+    motivo: "¿De dónde viene este efectivo?",
+    faltaMotivo: "Indica el motivo del ingreso",
+    boton: "Ingresar efectivo",
+    guardando: "Ingresando…",
+  },
+  RETIRO: {
+    ayuda: "Registra efectivo que sale del cajón (ej. pago a un proveedor). Se descuenta del efectivo esperado de tu turno.",
+    monto: "Monto a retirar (S/)",
+    motivo: "¿Para qué se retira este efectivo?",
+    faltaMotivo: "Indica el motivo del retiro",
+    boton: "Retirar efectivo",
+    guardando: "Retirando…",
+  },
+};
+
+export function ModalMoverDinero({ isOpen, onClose, saldoEfectivo, onConfirmar }: Props) {
   const { config } = useConfiguracion();
   const usaGastos = !!config?.usaGastos;
   const api = useApiGastos();
 
+  const [tipo, setTipo] = useState<TipoMovimientoCaja>("RETIRO");
   const [monto, setMonto] = useState("");
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -34,6 +71,9 @@ export function ModalRetiroCaja({ isOpen, onClose, onConfirmar }: Props) {
 
   useEffect(() => {
     if (!isOpen) return;
+    // Retirar sigue siendo lo habitual: quien venía usando "Retirar efectivo" no
+    // registra por costumbre un ingreso donde quería un retiro.
+    setTipo("RETIRO");
     setMonto("");
     setMotivo("");
     setIntentoConfirmar(false);
@@ -42,70 +82,138 @@ export function ModalRetiroCaja({ isOpen, onClose, onConfirmar }: Props) {
     setCategoriaId(null);
   }, [isOpen]);
 
+  const esIngreso = tipo === "INGRESO";
+  // "Es un gasto" solo aplica a retiros.
+  const marcaGasto = !esIngreso && usaGastos && esGasto;
+
   // Las categorías se piden solo la primera vez que se marca "Es un gasto".
   useEffect(() => {
-    if (!isOpen || !usaGastos || !esGasto || categorias || !api.listo) return;
+    if (!isOpen || !marcaGasto || categorias || !api.listo) return;
     const hoy = new Date();
     api.getInicio(hoy.getFullYear(), hoy.getMonth() + 1)
       .then((d) => setCategorias(d.categorias.filter((c) => c.activa)))
       .catch(() => setCategorias([]));
     // api se recrea en cada render; basta con reaccionar a la casilla.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, usaGastos, esGasto, categorias, api.listo]);
+  }, [isOpen, marcaGasto, categorias, api.listo]);
 
+  const textos = TEXTOS[tipo];
   const montoNumero = parseFloat(monto);
   const montoValido = monto.trim() !== "" && Number.isFinite(montoNumero) && montoNumero > 0;
   const motivoVacio = motivo.trim() === "";
-  const faltaCategoria = esGasto && !categoriaId;
+  const faltaCategoria = marcaGasto && !categoriaId;
+  // El servidor vuelve a validarlo; aquí se avisa antes de enviar.
+  const disponible = Math.max(saldoEfectivo, 0);
+  const excedeSaldo = !esIngreso && montoValido && montoNumero - disponible > 0.005;
+  const saldoNuevo = montoValido ? saldoEfectivo + (esIngreso ? montoNumero : -montoNumero) : null;
+
+  const cambiarTipo = (nuevo: TipoMovimientoCaja) => {
+    if (guardando) return;
+    setTipo(nuevo);
+    setIntentoConfirmar(false);
+    setError(null);
+  };
 
   const confirmar = async () => {
     setIntentoConfirmar(true);
-    if (!montoValido || motivoVacio || faltaCategoria || guardando) return;
+    if (!montoValido || excedeSaldo || motivoVacio || faltaCategoria || guardando) return;
     setGuardando(true);
     setError(null);
     try {
-      await onConfirmar(montoNumero, motivo.trim(), esGasto ? categoriaId : null);
+      await onConfirmar(tipo, montoNumero, motivo.trim(), marcaGasto ? categoriaId : null);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo registrar el retiro");
+      setError(e instanceof Error ? e.message : `No se pudo registrar el ${esIngreso ? "ingreso" : "retiro"}`);
     } finally {
       setGuardando(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Retirar efectivo" className="max-w-md" elevated>
+    <Modal isOpen={isOpen} onClose={onClose} title="Mover dinero" className="max-w-md" elevated>
       <div className="space-y-5">
-        <div className="flex items-start gap-3 rounded-xl bg-amber-50 border border-amber-100 px-4 py-3">
-          <Banknote className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Registra un retiro de efectivo del cajón (ej. pago a un proveedor). Se descuenta
-            del efectivo esperado de tu turno.
-          </p>
+        {/* Ingresar / Retirar */}
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={esIngreso}
+            onClick={() => cambiarTipo("INGRESO")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition-colors cursor-pointer",
+              esIngreso ? "bg-white text-emerald-700 shadow-sm" : "text-gray-500 hover:text-gray-700",
+            )}
+          >
+            <ArrowDownToLine className="w-4 h-4" />
+            Ingresar
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!esIngreso}
+            onClick={() => cambiarTipo("RETIRO")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition-colors cursor-pointer",
+              !esIngreso ? "bg-white text-amber-700 shadow-sm" : "text-gray-500 hover:text-gray-700",
+            )}
+          >
+            <ArrowUpFromLine className="w-4 h-4" />
+            Retirar
+          </button>
+        </div>
+
+        <div
+          className={cn(
+            "flex items-start gap-3 rounded-xl border px-4 py-3",
+            esIngreso ? "bg-emerald-50 border-emerald-100" : "bg-amber-50 border-amber-100",
+          )}
+        >
+          {esIngreso
+            ? <ArrowDownToLine className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            : <ArrowUpFromLine className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />}
+          <p className="text-xs text-gray-600 leading-relaxed">{textos.ayuda}</p>
         </div>
 
         <InputBase
-          label="Monto a retirar (S/)"
+          label={textos.monto}
           type="number"
           inputMode="decimal"
           value={monto}
           onChange={(e) => setMonto(e.target.value)}
           placeholder="0.00"
           autoFocus
+          showError={excedeSaldo}
+          errorMessage={`No puedes retirar más de lo que hay en caja (${soles(disponible)})`}
         />
+
+        {/* Cuánto hay y cuánto quedará: el cajero ve el efecto antes de confirmar. */}
+        <div className="rounded-xl border border-gray-100 bg-gray-50 px-4 py-2.5 space-y-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-gray-500">En caja ahora</span>
+            <span className="font-semibold text-gray-800 tabular-nums">{soles(saldoEfectivo)}</span>
+          </div>
+          {saldoNuevo !== null && !excedeSaldo && (
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-gray-500">Quedará en caja</span>
+              <span className={cn("font-bold tabular-nums", esIngreso ? "text-emerald-600" : "text-amber-700")}>
+                {soles(saldoNuevo)}
+              </span>
+            </div>
+          )}
+        </div>
 
         <InputBase
           label="Motivo"
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") confirmar(); }}
-          placeholder="¿Para qué se retira este efectivo?"
+          placeholder={textos.motivo}
           maxLength={255}
           showError={intentoConfirmar && motivoVacio}
-          errorMessage="Indica el motivo del retiro"
+          errorMessage={textos.faltaMotivo}
         />
 
-        {usaGastos && (
+        {!esIngreso && usaGastos && (
           <div className="space-y-2">
             <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-gray-700">
               <input
@@ -164,8 +272,8 @@ export function ModalRetiroCaja({ isOpen, onClose, onConfirmar }: Props) {
           <Button variant="outline" onClick={onClose} disabled={guardando}>
             Cancelar
           </Button>
-          <Button onClick={confirmar} disabled={!montoValido || motivoVacio || guardando}>
-            {guardando ? "Retirando…" : "Retirar efectivo"}
+          <Button onClick={confirmar} disabled={!montoValido || excedeSaldo || motivoVacio || guardando}>
+            {guardando ? textos.guardando : textos.boton}
           </Button>
         </div>
       </div>

@@ -14,6 +14,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useConfiguracion } from "@/hooks/useConfiguracion";
 import { useProductosEmpresaLista } from "./useProductosEmpresaLista";
 import ModalCatalogoSunat from "./ModalCatalogoSunat";
+import PreciosPorCantidadCampos, {
+  filasAPreciosCantidad,
+  preciosCantidadAFilas,
+  preciosCantidadConErrores,
+} from "./PreciosPorCantidadCampos";
 import { SelectConBuscador } from "@/app/components/ui/SelectConBuscador";
 import { esUnidadContable } from "./unidadMedida";
 import { generarEAN13Interno, formatoBarcodeSeguro } from "./barcodeFormato";
@@ -85,6 +90,7 @@ const emptyForm: NuevoProducto = {
   factorConversion: null,
   precioMayorista: null,
   cantidadMinimaMayorista: null,
+  preciosCantidad: [],
   enPromocion: false,
   porcentajeDescuento: null,
   usuarioId: null,
@@ -342,6 +348,7 @@ export default function EditarProducto({
       factorConversion: producto.factorConversion ?? null,
       precioMayorista: producto.sucursalProducto.precioMayorista ?? null,
       cantidadMinimaMayorista: producto.sucursalProducto.cantidadMinimaMayorista ?? null,
+      preciosCantidad: preciosCantidadAFilas(producto.sucursalProducto.preciosCantidad),
       enPromocion: producto.sucursalProducto.enPromocion ?? false,
       porcentajeDescuento: producto.sucursalProducto.porcentajeDescuento ?? null,
       ubicacionTienda: producto.sucursalProducto.ubicacionTienda ?? null,
@@ -445,6 +452,12 @@ export default function EditarProducto({
       return;
     }
 
+    const usaPreciosCantidad = !!config?.isStock && form.tipoProducto === "BIEN";
+    if (usaPreciosCantidad && preciosCantidadConErrores(Number(precioInput || 0), form.preciosCantidad)) {
+      showToast("Revisa los precios por cantidad en Opciones avanzadas.", "info");
+      return;
+    }
+
     if (form.esPaquete && (!form.productoBaseId || !form.factorConversion || form.factorConversion <= 0)) {
       showToast("Seleccioná el producto base y las unidades por paquete.", "info");
       return;
@@ -521,6 +534,8 @@ export default function EditarProducto({
       factorConversion: form.esPaquete ? form.factorConversion ?? null : null,
       precioMayorista: form.precioMayorista ?? null,
       cantidadMinimaMayorista: form.cantidadMinimaMayorista ?? null,
+      // Sin la sección visible no se manda nada: el backend deja los que ya tenía.
+      preciosCantidad: usaPreciosCantidad ? filasAPreciosCantidad(form.preciosCantidad) : undefined,
       enPromocion: form.enPromocion ?? false,
       porcentajeDescuento: form.enPromocion ? form.porcentajeDescuento ?? null : null,
       ubicacionTienda: config?.isStock ? form.ubicacionTienda ?? null : null,
@@ -571,6 +586,9 @@ export default function EditarProducto({
               : producto.sucursalProducto.fechaUltimaCompra,
           precioMayorista: payload.precioMayorista,
           cantidadMinimaMayorista: payload.cantidadMinimaMayorista,
+          preciosCantidad: usaPreciosCantidad
+            ? filasAPreciosCantidad(form.preciosCantidad).sort((a, b) => a.cantidad - b.cantidad)
+            : producto.sucursalProducto.preciosCantidad,
           enPromocion: payload.enPromocion,
           porcentajeDescuento: payload.porcentajeDescuento,
           ubicacionTienda: payload.ubicacionTienda,
@@ -1365,7 +1383,7 @@ function FormEditarProducto({
           className="w-full flex items-center justify-between px-4 py-2.5 bg-gray-50 hover:bg-gray-100 transition-colors text-left cursor-pointer"
         >
           <span className="text-xs font-bold text-gray-500 uppercase">
-            Opciones avanzadas <span className="text-gray-400 font-normal normal-case">(Código SUNAT, Mayorista, Promoción)</span>
+            Opciones avanzadas <span className="text-gray-400 font-normal normal-case">(Código SUNAT, Mayorista, Precios por cantidad, Promoción)</span>
           </span>
           <ChevronDown
             className={`w-4 h-4 text-gray-400 transition-transform ${showOpcionesAvanzadas ? "rotate-180" : ""}`}
@@ -1446,6 +1464,16 @@ function FormEditarProducto({
                       placeholder="Ej: 12"
                     />
                   </div>
+                </div>
+
+                {/* Precios por cantidad (paquetes) */}
+                <div className="pt-2 border-t border-gray-100">
+                  <PreciosPorCantidadCampos
+                    filas={form.preciosCantidad ?? []}
+                    onChange={(filas) => setForm((prev) => ({ ...prev, preciosCantidad: filas }))}
+                    precioUnitario={Number(precioInput || 0)}
+                    unidad={form.esPaquete ? "paquetes" : "unidades"}
+                  />
                 </div>
 
                 {/* Promoción */}

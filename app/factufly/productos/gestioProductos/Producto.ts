@@ -1,3 +1,12 @@
+import type { PrecioCantidad } from "@/lib/preciosPorCantidad";
+export type { PrecioCantidad };
+
+/** Fila del formulario de precios por cantidad: puede estar a medio llenar. */
+export interface FilaPrecioCantidad {
+  cantidad: number | null;
+  precio: number | null;
+}
+
 // ─── Categoría ───────────────────────────────────────────────
 export interface Categoria {
   categoriaId: number;
@@ -19,6 +28,8 @@ export interface SucursalProducto {
   fechaUltimaCompra?: string | null;
   precioMayorista?: number | null;
   cantidadMinimaMayorista?: number | null;
+  /** Precios por cantidad (paquetes): "5 por S/ 2.00". Ordenados por cantidad; null = no tiene. */
+  preciosCantidad?: PrecioCantidad[] | null;
   enPromocion?: boolean | null;
   porcentajeDescuento?: number | null;
   usuarioId?: number | null;
@@ -89,6 +100,8 @@ export interface NuevoProducto {
   factorConversion?: number | null;
   precioMayorista?: number | null;
   cantidadMinimaMayorista?: number | null;
+  /** Filas del formulario; se mandan ya limpias con `filasAPreciosCantidad`. */
+  preciosCantidad?: FilaPrecioCantidad[] | null;
   enPromocion?: boolean | null;
   porcentajeDescuento?: number | null;
   usuarioId?: number | null;
@@ -121,6 +134,8 @@ export interface EditProducto {
   factorConversion?: number | null;
   precioMayorista?: number | null;
   cantidadMinimaMayorista?: number | null;
+  /** Filas del formulario; se mandan ya limpias con `filasAPreciosCantidad`. */
+  preciosCantidad?: FilaPrecioCantidad[] | null;
   enPromocion?: boolean | null;
   porcentajeDescuento?: number | null;
   usuarioId?: number | null;

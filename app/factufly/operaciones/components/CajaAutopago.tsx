@@ -7,6 +7,7 @@ import {
   Search,
   Trash2,
   Plus,
+  Layers,
   Minus,
   PackageSearch,
   UserRound,
@@ -83,6 +84,13 @@ import {
   separarNumeroCompleto,
 } from "@/lib/impresion/ticketComprobante";
 import { cacheProductos } from "@/lib/offline/offlineDb";
+import {
+  calcularLineaConPaquetes,
+  calcularPreciosCantidad,
+  describirPreciosCantidad,
+  type PrecioCantidad,
+  type ResultadoPreciosCantidad,
+} from "@/lib/preciosPorCantidad";
 import ModalAjustarStockRapido from "@/app/factufly/operaciones/components/ModalAjustarStockRapido";
 import ModalCrearProductoRapido from "@/app/factufly/operaciones/components/ModalCrearProductoRapido";
 import VentasRapidas from "@/app/factufly/operaciones/components/VentasRapidas";
@@ -178,6 +186,12 @@ export interface ItemCarrito {
   cantidadStr?: string;
   precio: number;
   precioStr?: string;
+  /** Precio normal del producto (sin promoción), base de los precios por cantidad. */
+  precioLista?: number;
+  /** Precios por cantidad (paquetes) del producto: "5 por S/ 2.00". */
+  preciosCantidad?: PrecioCantidad[] | null;
+  /** El cajero cambió el precio a mano: ya no se aplican paquetes. */
+  precioManual?: boolean;
   tipoAfectacionIGV: string;
   urlImagen: string | null;
   unidadMedida: string;
@@ -241,6 +255,34 @@ const precioConDescuento = (p: ProductoSucursal) => {
   return base;
 };
 
+
+// Lo que se cobra por la línea. Si los precios por cantidad (paquetes) salen más
+// baratos que el precio de la línea (normal o promoción), se cobra con paquetes.
+function cobroItem(it: ItemCarrito): { total: number; paquetes: ResultadoPreciosCantidad | null } {
+  const normal = parseFloat((it.precio * it.cantidad).toFixed(2));
+  if (it.precioManual || !it.preciosCantidad?.length || !it.precioLista) {
+    return { total: normal, paquetes: null };
+  }
+  const r = calcularPreciosCantidad(it.precioLista, it.cantidad, it.preciosCantidad);
+  if (!r || r.total >= normal) return { total: normal, paquetes: null };
+  return { total: r.total, paquetes: r };
+}
+
+function BadgePaquetes({ item }: { item: ItemCarrito }) {
+  const { paquetes } = cobroItem(item);
+  if (!paquetes) return null;
+  return (
+    <p
+      className="mt-1 flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 w-fit max-w-full"
+      title="Precio por cantidad"
+    >
+      <Layers className="w-3 h-3 shrink-0" />
+      <span className="truncate">
+        {describirPreciosCantidad(paquetes)} · ahorra S/ {paquetes.ahorro.toFixed(2)}
+      </span>
+    </p>
+  );
+}
 
 function calcularDisponible(
   p: ProductoSucursal,
@@ -890,6 +932,8 @@ export function CajaAutopagoVista({
         descripcion: p.nomProducto,
         cantidad: cantidadInicial,
         precio: precioConDescuento(p),
+        precioLista: p.sucursalProducto.precioUnitario ?? 0,
+        preciosCantidad: p.sucursalProducto.preciosCantidad ?? null,
         tipoAfectacionIGV: p.tipoAfectacionIGV,
         urlImagen: p.urlImagenProducto ?? null,
         unidadMedida: p.unidadMedida ?? "NIU",
@@ -1442,7 +1486,7 @@ export function CajaAutopagoVista({
   const actualizarPrecioUnitarioDirecto = (key: string, precioNuevo: number, rawStr?: string) => {
     if (isNaN(precioNuevo) || precioNuevo < 0) return;
     setItems((prev) =>
-      prev.map((i) => (i.key === key ? { ...i, precio: precioNuevo, precioStr: rawStr } : i)),
+      prev.map((i) => (i.key === key ? { ...i, precio: precioNuevo, precioStr: rawStr, precioManual: true } : i)),
     );
   };
 
@@ -1718,7 +1762,7 @@ export function CajaAutopagoVista({
       inafectas = 0,
       igv = 0;
     items.forEach((i) => {
-      const importe = i.precio * i.cantidad;
+      const importe = cobroItem(i).total;
       if (i.tipoAfectacionIGV === "10") {
         const base = importe / (1 + igvPct / 100);
         gravadas += base;
@@ -2023,7 +2067,17 @@ export function CajaAutopagoVista({
         ? { ...clienteBase, tipoDocumento: "6" }
         : clienteBase;
     const detalles = items.map((it, idx) => {
-      const calc = calcularDetalleItem(it.precio, it.cantidad, it.tipoAfectacionIGV);
+      const cobro = cobroItem(it);
+      // Con paquetes: precio normal menos el ahorro como descuento de la línea (código 00).
+      const calc = cobro.paquetes
+        ? calcularLineaConPaquetes(
+            it.precioLista!,
+            it.cantidad,
+            cobro.total,
+            it.tipoAfectacionIGV === "10" ? igvPct : 0,
+            it.tipoAfectacionIGV,
+          )
+        : { ...calcularDetalleItem(it.precio, it.cantidad, it.tipoAfectacionIGV), descuentoUnitario: 0, descuentoTotal: 0 };
       return {
         item: idx + 1,
         productoId: it.productoId || null,
@@ -2037,8 +2091,8 @@ export function CajaAutopagoVista({
         montoIGV: calc.montoIGV,
         baseIgv: calc.baseIgv,
         codigoTipoDescuento: "00",
-        descuentoUnitario: 0,
-        descuentoTotal: 0,
+        descuentoUnitario: calc.descuentoUnitario,
+        descuentoTotal: calc.descuentoTotal,
         valorVenta: calc.valorVenta,
         precioVenta: calc.precioVenta,
         totalVentaItem: calc.totalVentaItem,
@@ -2123,22 +2177,29 @@ export function CajaAutopagoVista({
       importeTotal: totales.total,
       montoCredito: esCredito ? saldoPendienteCredito : 0,
       totalComisionPagoTarjeta: totalComisionPagoTarjeta > 0 ? totalComisionPagoTarjeta : null,
-      detalles: items.map((it, idx) => ({
-        trabajadorId: null,
-        item: idx + 1,
-        productoId: it.productoId || null,
-        codigo: it.codigo,
-        descripcion: it.descripcion,
-        cantidad: it.cantidad,
-        unidadMedida: it.unidadMedida || "NIU",
-        precioUnitario: it.precio,
-        descuentoUnitario: 0,
-        descuentoTotal: 0,
-        baseIgv: 0,
-        montoIGV: 0,
-        precioVenta: it.precio,
-        totalVentaItem: parseFloat((it.precio * it.cantidad).toFixed(2)),
-      })),
+      detalles: items.map((it, idx) => {
+        const cobro = cobroItem(it);
+        // Con paquetes: precio normal y el ahorro como descuento de la línea.
+        const linea = cobro.paquetes
+          ? calcularLineaConPaquetes(it.precioLista!, it.cantidad, cobro.total, 0, "NV")
+          : null;
+        return {
+          trabajadorId: null,
+          item: idx + 1,
+          productoId: it.productoId || null,
+          codigo: it.codigo,
+          descripcion: it.descripcion,
+          cantidad: it.cantidad,
+          unidadMedida: it.unidadMedida || "NIU",
+          precioUnitario: linea ? it.precioLista! : it.precio,
+          descuentoUnitario: linea?.descuentoUnitario ?? 0,
+          descuentoTotal: linea?.descuentoTotal ?? 0,
+          baseIgv: 0,
+          montoIGV: 0,
+          precioVenta: linea?.precioVenta ?? it.precio,
+          totalVentaItem: cobro.total,
+        };
+      }),
       pagos: construirPagos(fechaHora),
       cuotas: construirCuotas(),
       stockItems: config?.isStock ? calcularStockItems().items : [],
@@ -2536,11 +2597,14 @@ export function CajaAutopagoVista({
     const totalVenta = Number(payload.total ?? payload.Total ?? totales.total) || 0;
     const resumenTicket = {
       clienteNombre: nombreClienteTicket(),
-      items: itemsSnapshot.map((it) => ({
-        descripcion: it.descripcion,
-        cantidad: it.cantidad,
-        precioVenta: it.precio,
-      })),
+      items: itemsSnapshot.map((it) => {
+        const { total, paquetes } = cobroItem(it);
+        return {
+          descripcion: it.descripcion,
+          cantidad: it.cantidad,
+          precioVenta: paquetes && it.cantidad > 0 ? parseFloat((total / it.cantidad).toFixed(2)) : it.precio,
+        };
+      }),
       total: totalVenta,
       moneda: "PEN",
       medioPago: esCredito ? "Crédito" : pagoDividido ? "Pago dividido" : medioPago,
@@ -3492,10 +3556,11 @@ export function CajaAutopagoVista({
                       <div className="flex items-center gap-1">
                         <span className="text-[11px] text-gray-400 font-medium">Total:</span>
                         <span className="text-xs font-bold text-gray-900 tabular-nums">
-                          S/ {(i.precio * i.cantidad).toFixed(2)}
+                          S/ {cobroItem(i).total.toFixed(2)}
                         </span>
                       </div>
                     </div>
+                    <BadgePaquetes item={i} />
                   </div>
                 );
               })
@@ -3743,10 +3808,11 @@ export function CajaAutopagoVista({
                     <div className="flex items-center gap-1">
                       <span className="text-[11px] text-gray-400 font-medium">Total:</span>
                       <span className="text-xs font-bold text-gray-900 tabular-nums">
-                        S/ {(i.precio * i.cantidad).toFixed(2)}
+                        S/ {cobroItem(i).total.toFixed(2)}
                       </span>
                     </div>
                   </div>
+                  <BadgePaquetes item={i} />
                 </div>
               );
             })}
@@ -3803,7 +3869,7 @@ export function CajaAutopagoVista({
                       <p className="text-xs text-gray-400">{i.unidadMedida}</p>
                     </div>
                     <span className="text-sm font-semibold text-gray-800 tabular-nums shrink-0">
-                      S/ {(i.precio * i.cantidad).toFixed(2)}
+                      S/ {cobroItem(i).total.toFixed(2)}
                     </span>
                   </div>
                 ))}
