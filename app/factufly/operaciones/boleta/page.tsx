@@ -156,9 +156,10 @@ function BoletaContent() {
 
   //enviar mediante resumen
   const [enviarEnResumen, setEnviarEnResumen] = useState(false);
-  useEffect(() => {
-    if (config?.isEnvioResumen !== undefined) setEnviarEnResumen(config.isEnvioResumen);
-  }, [config?.isEnvioResumen]);
+  // Oculto temporalmente: no se activa por configuración mientras la opción esté escondida.
+  // useEffect(() => {
+  //   if (config?.isEnvioResumen !== undefined) setEnviarEnResumen(config.isEnvioResumen);
+  // }, [config?.isEnvioResumen]);
 
   // ── isSuperAdmin ─────────────────────────────────────────────
   const isSuperAdmin = user?.rol === "superadmin";
@@ -5132,6 +5133,7 @@ function BoletaContent() {
                   "Emitir Boleta"
                 )}
               </Button>
+              {/* Opción oculta temporalmente: enviar mediante resumen
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -5143,6 +5145,7 @@ function BoletaContent() {
                   Enviar mediante resumen (Guardar doc. en BD)
                 </span>
               </label>
+              */}
               {sinSucursal && (
                 <p className="text-xs text-amber-600 text-center">
                   Selecciona una sucursal para emitir
