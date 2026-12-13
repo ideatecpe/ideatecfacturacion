@@ -19,6 +19,8 @@ import {
   Printer,
   MessageCircle,
   CheckCircle2,
+  Calculator,
+  CalendarRange,
 } from "lucide-react";
 import { ModalEnvioCorreoWhatsapp } from "@/app/components/modalVerComprobantes/ModalEnvioCorreoWhatsapp";
 import { useAuth } from "@/context/AuthContext";
@@ -31,6 +33,8 @@ import { fmtMonto } from "@/app/components/ui/formatoFecha";
 import { useComprobantesSucursalListado } from "@/app/factufly/comprobantes/gestionComprobantes/gestionComprobantesLista/UseComprobantesSucursalListado";
 import { useComprobanteDetalles } from "@/app/factufly/comprobantes/gestionComprobantes/gestionComprobantesLista/UseComprobanteDetalles";
 import { useUsuariosReporte } from "@/app/factufly/reportes/gestionReportes/UseUsuariosReporte";
+import { useResumenVentas } from "./useResumenVentas";
+import ModalResumenVentas from "./ModalResumenVentas";
 import {
   tipoLabel,
   formatFecha,
@@ -42,6 +46,10 @@ import type {
 } from "@/app/factufly/comprobantes/gestionComprobantes/Comprobante";
 
 const MEDIOS_PAGO = ["Efectivo", "Tarjeta", "Yape", "Plin", "Transferencia"];
+
+// El listado del día trae como máximo estas ventas; los totales de arriba salen del
+// resumen del backend, que no tiene límite.
+const LIMITE_LISTADO = 200;
 
 const hoyISO = () => {
   const d = new Date();
@@ -93,6 +101,13 @@ export default function VentasDelDiaPage() {
 
   const { comprobantes, loading, fetchComprobantes, setComprobantes } =
     useComprobantesSucursalListado();
+  const {
+    resumen: resumenServidor,
+    loading: loadingResumen,
+    error: errorResumen,
+    fetchResumen,
+  } = useResumenVentas();
+  const [mostrarRango, setMostrarRango] = useState(false);
 
   // Envío del PDF por WhatsApp (mismo modal que en Comprobantes)
   const [envioWhatsapp, setEnvioWhatsapp] =
@@ -123,9 +138,15 @@ export default function VentasDelDiaPage() {
       fechaHasta: `${fecha}T23:59:59`,
       usuarioId: filtroUsuarioId,
       medioPago: medioPago || null,
-      limit: 200,
+      limit: LIMITE_LISTADO,
     });
-  }, [sucursalId, fecha, filtroUsuarioId, medioPago, fetchComprobantes]);
+    fetchResumen({
+      sucursalId,
+      fechaDesde: fecha,
+      usuarioId: filtroUsuarioId,
+      medioPago: medioPago || null,
+    });
+  }, [sucursalId, fecha, filtroUsuarioId, medioPago, fetchComprobantes, fetchResumen]);
 
   useEffect(() => {
     cargar();
@@ -144,7 +165,8 @@ export default function VentasDelDiaPage() {
   const seleccionado =
     comprobantes.find((c) => c.comprobanteId === seleccionadoId) ?? null;
 
-  const resumen = useMemo(() => {
+  // Respaldo si el backend aún no tiene el resumen: se calcula con lo listado (máx. 200).
+  const resumenLocal = useMemo(() => {
     // Una nota de crédito/débito (07/08) no es una venta nueva: es un ajuste sobre un
     // comprobante ya emitido (a menudo ya ANULADO), y nunca tiene un pago propio. Sumarla aquí
     // infla el TOTAL muy por encima de lo que realmente se cobró ese día (efectivo+tarjeta+yape).
@@ -159,8 +181,33 @@ export default function VentasDelDiaPage() {
     return {
       cantidad: vigentes.length,
       totales: Array.from(totalesPorMoneda.entries()),
+      promedios: Array.from(totalesPorMoneda.entries()).map(([moneda, total]) => {
+        const n = vigentes.filter((c) => (c.tipoMoneda ?? "PEN") === moneda).length;
+        return [moneda, n > 0 ? total / n : 0] as [string, number];
+      }),
     };
   }, [comprobantes]);
+
+  // Cantidad, total y ticket promedio (total ÷ comprobantes) del día, sumados en el backend.
+  const resumen = useMemo(() => {
+    if (!resumenServidor) return resumenLocal;
+    return {
+      cantidad: resumenServidor.monedas.reduce((a, m) => a + m.cantidad, 0),
+      totales: resumenServidor.monedas.map((m) => [m.moneda, m.total] as [string, number]),
+      promedios: resumenServidor.monedas.map((m) => [m.moneda, m.ticketPromedio] as [string, number]),
+    };
+  }, [resumenServidor, resumenLocal]);
+  const cargandoResumen = resumenServidor || !errorResumen ? loadingResumen : loading;
+
+  const descripcionFiltros = [
+    !esFacturador && usuarioId != null
+      ? `Cajero: ${usuarios.find((u) => u.usuarioID === usuarioId)?.username ?? usuarioId}`
+      : null,
+    esFacturador ? "Solo tus ventas" : null,
+    medioPago ? `Medio: ${medioPago === "SinPago" ? "Crédito / Sin pago" : medioPago}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const nombreCajero = useMemo(() => {
     if (!seleccionado?.usuarioCreacion) return "—";
@@ -439,7 +486,7 @@ export default function VentasDelDiaPage() {
                 Ventas
               </p>
               <p className="text-xs font-bold text-gray-800 tabular-nums">
-                {loading ? "—" : resumen.cantidad}
+                {cargandoResumen ? "—" : resumen.cantidad}
               </p>
             </div>
           </div>
@@ -464,7 +511,7 @@ export default function VentasDelDiaPage() {
               >
                 Total
               </p>
-              {loading ? (
+              {cargandoResumen ? (
                 <p className="text-xs font-bold" style={{ color: "#0f2e64" }}>
                   —
                 </p>
@@ -488,13 +535,54 @@ export default function VentasDelDiaPage() {
               )}
             </div>
           </div>
+
+          <div
+            className="flex items-center gap-2 h-9 pl-2.5 pr-3 rounded-lg border border-emerald-100 bg-emerald-50"
+            title="Total ÷ cantidad de ventas"
+          >
+            <div className="h-6 w-6 rounded-md flex items-center justify-center shrink-0 bg-white border border-emerald-200">
+              <Calculator className="w-3 h-3 text-emerald-600" />
+            </div>
+            <div className="leading-tight">
+              <p className="text-[9px] font-bold text-emerald-700/70 uppercase tracking-wide">
+                Ticket promedio
+              </p>
+              {cargandoResumen ? (
+                <p className="text-xs font-bold text-emerald-700">—</p>
+              ) : resumen.promedios.length === 0 ? (
+                <p className="text-xs font-bold text-emerald-700 tabular-nums">{soles(0)}</p>
+              ) : (
+                resumen.promedios.map(([moneda, promedio]) => (
+                  <p key={moneda} className="text-xs font-bold text-emerald-700 tabular-nums">
+                    {soles(promedio, moneda)}
+                  </p>
+                ))
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMostrarRango(true)}
+            className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 transition-colors cursor-pointer"
+            title="Ticket promedio, ventas y total entre dos fechas"
+          >
+            <CalendarRange className="w-3.5 h-3.5 text-gray-400" />
+            Por rango
+          </button>
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between gap-2 px-1">
         <p className="text-xs font-medium text-gray-500">
           {fechaLarga(fecha)}
         </p>
+        {!loading && comprobantes.length >= LIMITE_LISTADO && (
+          <p className="text-[11px] text-gray-400">
+            Se listan las {LIMITE_LISTADO} ventas más recientes
+            {resumenServidor ? "; los totales de arriba incluyen todas" : ""}.
+          </p>
+        )}
       </div>
 
       {/* Maestro-detalle */}
@@ -777,6 +865,19 @@ export default function VentasDelDiaPage() {
           )}
         </div>
       </div>
+
+      <ModalResumenVentas
+        isOpen={mostrarRango}
+        onClose={() => setMostrarRango(false)}
+        sucursalId={sucursalId}
+        usuarioId={filtroUsuarioId}
+        medioPago={medioPago || null}
+        descripcionFiltros={descripcionFiltros || null}
+        onVerDia={(dia) => {
+          setFecha(dia);
+          setMostrarRango(false);
+        }}
+      />
 
       {envioWhatsapp && (
         <ModalEnvioCorreoWhatsapp
