@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../utils/cn';
@@ -6,7 +7,7 @@ import { cn } from '../../utils/cn';
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
-  title: string;
+  title: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   /** Úsalo cuando este modal puede abrirse encima de otro Modal, para que su propio
@@ -35,7 +36,14 @@ export const Modal = ({ isOpen, onClose, title, children, className, elevated = 
     };
   }, [isOpen, onClose]);
 
-  return (
+  // Solo en el cliente: en el servidor no hay document.body donde montar el portal.
+  const enCliente = useSyncExternalStore(suscripcionVacia, () => true, () => false);
+  if (!enCliente) return null;
+
+  // Se monta en <body> (portal) y no dentro de la página: si el modal queda como hijo de un
+  // contenedor con space-y-*, el margen extra hacía aparecer la barra de scroll y la tabla
+  // del fondo se reacomodaba al abrir/cerrar.
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
@@ -76,6 +84,9 @@ export const Modal = ({ isOpen, onClose, title, children, className, elevated = 
           </div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 };
+
+const suscripcionVacia = () => () => {};

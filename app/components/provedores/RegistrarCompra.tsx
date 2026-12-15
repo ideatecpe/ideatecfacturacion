@@ -217,13 +217,102 @@ export default function RegistrarCompra({
     }
   }, [isOpen, sucursalFija?.id, sucursales, ensureProductos]);
 
+  // ── Borrador automático: lo que se va escribiendo se guarda en este navegador,
+  // para no perder la compra si se cierra el modal (o la pestaña) por error. ──
+  const [confirmandoGuardado, setConfirmandoGuardado] = React.useState(false);
+  const [borradorListo, setBorradorListo] = React.useState(false);
+  const claveBorrador = `compra-borrador:${user?.id ?? "anon"}`;
+
+  const borrarBorrador = React.useCallback(() => {
+    try {
+      localStorage.removeItem(claveBorrador);
+    } catch {}
+  }, [claveBorrador]);
+
   React.useEffect(() => {
+    if (!isOpen || !borradorListo) return;
+    const pendientes = lineas
+      .filter((l) => l.estado !== "guardado")
+      .map((l) => ({ ...l, estado: undefined }));
+    // Solo elegir el proveedor no cuenta como borrador (evita el aviso de "recuperamos"
+    // sin motivo); se guarda junto con lo demás en cuanto haya productos o documento.
+    const hayContenido =
+      !!docReferenciaHeader.trim() ||
+      pendientes.some(
+        (l) => l.productoId !== 0 || l.cantidad || l.precioCompra || l.fechaVencimiento || l.docReferencia,
+      );
+    try {
+      if (!hayContenido) {
+        localStorage.removeItem(claveBorrador);
+      } else {
+        localStorage.setItem(
+          claveBorrador,
+          JSON.stringify({
+            proveedorPreseleccionadoId: proveedorPreseleccionado?.proveedorId ?? 0,
+            modoProveedor,
+            modoDoc,
+            proveedorIdHeader,
+            docReferenciaHeader,
+            lineas: pendientes,
+          }),
+        );
+      }
+    } catch {}
+  }, [
+    isOpen,
+    borradorListo,
+    lineas,
+    modoProveedor,
+    modoDoc,
+    proveedorIdHeader,
+    docReferenciaHeader,
+    proveedorPreseleccionado,
+    claveBorrador,
+  ]);
+
+  // useLayoutEffect (no useEffect): el formulario se reinicia/recupera ANTES de que el
+  // modal se pinte. Con useEffect se veía un cuadro con los datos anteriores y luego la
+  // tabla "saltaba" al cargar el borrador.
+  React.useLayoutEffect(() => {
     if (isOpen) {
-      setModoProveedor("unico");
-      setModoDoc("unico");
-      setProveedorIdHeader(proveedorPreseleccionado?.proveedorId ?? 0);
-      setDocReferenciaHeader("");
-      setLineas([nuevaLinea(proveedorPreseleccionado?.proveedorId ?? 0, sucursalFija?.id ?? 0)]);
+      let borrador: {
+        proveedorPreseleccionadoId?: number;
+        modoProveedor?: "unico" | "varios";
+        modoDoc?: "unico" | "porLinea";
+        proveedorIdHeader?: number;
+        docReferenciaHeader?: string;
+        lineas?: LineaCompra[];
+      } | null = null;
+      try {
+        const raw = localStorage.getItem(claveBorrador);
+        if (raw) borrador = JSON.parse(raw);
+      } catch {}
+      if (
+        borrador &&
+        ((borrador.proveedorPreseleccionadoId ?? 0) !== (proveedorPreseleccionado?.proveedorId ?? 0) ||
+          !Array.isArray(borrador.lineas) ||
+          borrador.lineas.length === 0)
+      ) {
+        borrador = null;
+      }
+
+      if (borrador) {
+        const lineasRestauradas = (borrador.lineas ?? []).map((l) => ({ ...l, key: ++lineaKeySeq }));
+        setModoProveedor(borrador.modoProveedor ?? "unico");
+        setModoDoc(borrador.modoDoc ?? "unico");
+        setProveedorIdHeader(borrador.proveedorIdHeader ?? 0);
+        setDocReferenciaHeader(borrador.docReferenciaHeader ?? "");
+        setLineas(lineasRestauradas);
+        showToast("Recuperamos tu compra en borrador", "info");
+      } else {
+        setModoProveedor("unico");
+        setModoDoc("unico");
+        setProveedorIdHeader(proveedorPreseleccionado?.proveedorId ?? 0);
+        setDocReferenciaHeader("");
+        setLineas([nuevaLinea(proveedorPreseleccionado?.proveedorId ?? 0, sucursalFija?.id ?? 0)]);
+      }
+      setBorradorListo(true);
+      setConfirmandoGuardado(false);
       setErrors({});
       setLineaErrors({});
       setGuardando(false);
@@ -234,8 +323,10 @@ export default function RegistrarCompra({
       setDuplicadoManual(null);
       setCrearProducto(null);
     } else {
+      setBorradorListo(false);
       stopScanning();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, proveedorPreseleccionado]);
 
   const handleScanOrSearchBarcode = React.useCallback(
@@ -821,9 +912,37 @@ export default function RegistrarCompra({
     return Object.keys(newErrors).length === 0 && Object.keys(newLineaErrors).length === 0;
   };
 
-  const handleGuardar = async (e: React.FormEvent) => {
+  // Al enviar el formulario solo se valida y se pide confirmación; el guardado real
+  // ocurre en ejecutarGuardado.
+  const handleSolicitarGuardar = (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardando) return;
     if (!validar()) return;
+    if (!lineas.some((l) => l.estado !== "guardado")) return;
+    setConfirmandoGuardado(true);
+  };
+
+  const handleCancelar = () => {
+    borrarBorrador();
+    onClose();
+  };
+
+  // Candado síncrono: un doble toque en "Sí, registrar" (el modal de confirmación sigue
+  // visible mientras hace su animación de salida) no debe registrar la compra dos veces.
+  const guardandoRef = React.useRef(false);
+
+  const ejecutarGuardado = async () => {
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
+    try {
+      await ejecutarGuardadoInterno();
+    } finally {
+      guardandoRef.current = false;
+    }
+  };
+
+  const ejecutarGuardadoInterno = async () => {
+    setConfirmandoGuardado(false);
 
     // Solo se reenvían las líneas que aún no se guardaron — evita duplicar compras
     // ya registradas si el usuario reintenta después de un error parcial.
@@ -898,7 +1017,10 @@ export default function RegistrarCompra({
       avisarStockRepuestoSiAplica(registrosOk);
     }
 
-    if (!huboError) onClose();
+    if (!huboError) {
+      borrarBorrador();
+      onClose();
+    }
   };
 
   // ── Avisar por WhatsApp si algún producto repuesto cruzó el umbral de stock bajo ──
@@ -960,8 +1082,18 @@ export default function RegistrarCompra({
 
   return (
     <>
-    <Modal isOpen={isOpen} onClose={onClose} title="Registrar nueva compra / ingreso de stock" className="max-w-7xl">
-      <form className="space-y-2.5" onSubmit={handleGuardar}>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={
+        <>
+          <span className="sm:hidden">Registrar nueva compra</span>
+          <span className="hidden sm:inline">Registrar nueva compra / ingreso de stock</span>
+        </>
+      }
+      className="max-w-7xl"
+    >
+      <form className="space-y-2.5" onSubmit={handleSolicitarGuardar}>
         {/* ── Switches: modo de compra + modo documento, en 2 columnas ── */}
         {(!forzadoUnProveedor || modoProveedor === "varios") && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1308,7 +1440,7 @@ export default function RegistrarCompra({
           )}
 
           <div className="flex justify-end gap-3 sm:ml-auto">
-            <Button variant="outline" type="button" onClick={onClose} disabled={guardando} className="flex-1 sm:flex-none">
+            <Button variant="outline" type="button" onClick={hayGuardados ? onClose : handleCancelar} disabled={guardando} className="flex-1 sm:flex-none">
               {hayGuardados ? "Cerrar" : "Cancelar"}
             </Button>
             <Button type="submit" disabled={guardando || !hayPendientes} className="flex-1 sm:flex-none">
@@ -1340,6 +1472,28 @@ export default function RegistrarCompra({
       sucursalId={crearProducto?.sucursalId ?? 0}
       onProductoCreado={handleProductoNuevoCreado}
     />
+
+    <Modal
+      isOpen={confirmandoGuardado}
+      onClose={() => setConfirmandoGuardado(false)}
+      title="Confirmar ingreso"
+      className="max-w-md"
+      elevated
+    >
+      <p className="text-sm text-gray-600">
+        ¿Estás seguro de registrar este ingreso? Se sumará al stock{" "}
+        <strong>{lineas.filter((l) => l.estado !== "guardado").length}</strong>{" "}
+        producto(s) por un total de <strong>S/ {totalGeneral.toFixed(2)}</strong>.
+      </p>
+      <div className="flex justify-end gap-3 mt-5">
+        <Button variant="outline" type="button" onClick={() => setConfirmandoGuardado(false)}>
+          Revisar
+        </Button>
+        <Button type="button" onClick={ejecutarGuardado}>
+          Sí, registrar
+        </Button>
+      </div>
+    </Modal>
 
     <Modal
       isOpen={lineaAEliminar != null}

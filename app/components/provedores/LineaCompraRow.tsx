@@ -88,7 +88,9 @@ export default function LineaCompraRow({
   }, [sucursalIdEfectiva]);
 
   const productosSucursal = productosCache[sucursalIdEfectiva] ?? [];
-  const loadingSucursal = productosLoadingIds.has(sucursalIdEfectiva);
+  // Solo se bloquea el selector si aún no hay productos; si ya hay una lista en memoria,
+  // el refresco en segundo plano no debe hacer parpadear la fila.
+  const loadingSucursal = productosLoadingIds.has(sucursalIdEfectiva) && productosSucursal.length === 0;
   const producto = productosSucursal.find((p) => p.productoId === linea.productoId);
   const subtotal = (Number(linea.cantidad) || 0) * (Number(linea.precioCompra) || 0);
 
