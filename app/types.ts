@@ -8,6 +8,9 @@ export interface MenuItem {
   icon: LucideIcon;
   /** badge: número a la derecha del submenú (p. ej. ingresos por emitir). */
   children?: { id: string; label: string; badge?: number }[];
+  /** Ítem directo que lleva a otra ruta que su id (p. ej. "Nueva Venta" sin SUNAT, cuyo id
+   *  sigue siendo "operaciones" para que se marque como activo en la venta). */
+  ruta?: string;
 }
 
 export interface SalesData {

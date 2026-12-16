@@ -161,6 +161,29 @@ export default function ProductosPage() {
   const [filtroTipoProducto, setFiltroTipoProducto] = useState<string[]>([]);
   const [filtroCodigoGenerado, setFiltroCodigoGenerado] = useState(false);
 
+  // Enlaces desde el Dashboard ("Pendientes"): /factufly/productos/lista?filtro=sin-stock |
+  // stock-bajo | por-vencer abre el listado con ese filtro avanzado ya aplicado. Se lee una sola
+  // vez y se quita de la URL para que recargar no lo vuelva a aplicar.
+  const filtroUrlAplicado = useRef(false);
+  useEffect(() => {
+    if (filtroUrlAplicado.current || !config) return;
+    filtroUrlAplicado.current = true;
+    const url = new URL(window.location.href);
+    const filtro = url.searchParams.get("filtro");
+    if (!filtro) return;
+    if (filtro === "sin-stock") setFiltroStock(true);
+    else if (filtro === "stock-bajo") setFiltroStockBajo(true);
+    else if (filtro === "por-vencer") {
+      const hasta = new Date();
+      hasta.setDate(hasta.getDate() + (config.diasAlertaVencimiento ?? 30));
+      const pad = (n: number) => String(n).padStart(2, "0");
+      setFiltroVencimientoAntes(`${hasta.getFullYear()}-${pad(hasta.getMonth() + 1)}-${pad(hasta.getDate())}`);
+    } else return;
+    setShowFiltrosAvanzados(true);
+    url.searchParams.delete("filtro");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, [config]);
+
   const [search, setSearch] = useState("");
   const [escaneando, setEscaneando] = useState(false);
   const [filterCategoria, setFilterCategoria] = useState("Todos");

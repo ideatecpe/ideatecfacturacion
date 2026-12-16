@@ -330,7 +330,7 @@ export const Topbar = ({
               </span>
               <ChevronRight className="w-3 h-3 text-brand-blue/25" />
               <span className="font-semibold text-brand-blue capitalize text-[12px] ">
-                {activeView === "operaciones" ? "Emisión" : activeView}
+                {activeView === "operaciones" ? (sinSunat ? "Nueva Venta" : "Emisión") : activeView}
               </span>
               {activeSubViewLabel && (
                 <>

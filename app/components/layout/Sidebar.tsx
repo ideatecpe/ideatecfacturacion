@@ -123,11 +123,12 @@ export const Sidebar = ({
           const badgeGrupo = item.children?.reduce((t, c) => t + (c.badge ?? 0), 0) ?? 0;
 
           if (!hasChildren) {
-            const allowed = isOnline || isOfflineAllowed(item.id);
+            const destino = item.ruta ?? item.id;
+            const allowed = isOnline || isOfflineAllowed(destino);
             return (
               <div key={item.id} className="relative group">
                 <button
-                  onClick={() => onViewChange(item.id)}
+                  onClick={() => onViewChange(destino)}
                   className={cn(
                     "relative w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors duration-150",
                     !isOpen && "justify-center",

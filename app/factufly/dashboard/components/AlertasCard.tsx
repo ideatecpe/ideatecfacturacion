@@ -120,7 +120,7 @@ export function AlertasCard({ alertas, loading, isStock, certInfo, onVerSunat, c
       icono: PackageX,
       titulo: plural(alertas.stockAgotado, "producto agotado", "productos agotados"),
       detalle: "Sin stock: no se pueden vender hasta reponerlos.",
-      ruta: "/factufly/productos/lista",
+      ruta: "/factufly/productos/lista?filtro=sin-stock",
     });
   }
 
@@ -131,7 +131,7 @@ export function AlertasCard({ alertas, loading, isStock, certInfo, onVerSunat, c
       icono: PackageMinus,
       titulo: plural(alertas.stockBajo, "producto con stock bajo", "productos con stock bajo"),
       detalle: "Por debajo de su stock mínimo.",
-      ruta: "/factufly/productos/lista",
+      ruta: "/factufly/productos/lista?filtro=stock-bajo",
     });
   }
 
@@ -153,7 +153,7 @@ export function AlertasCard({ alertas, loading, isStock, certInfo, onVerSunat, c
       icono: CalendarClock,
       titulo: plural(alertas.porVencer, "producto por vencer", "productos por vencer"),
       detalle: "Véndelos primero o ponlos en promoción.",
-      ruta: "/factufly/productos/lista",
+      ruta: "/factufly/productos/lista?filtro=por-vencer",
     });
   }
 

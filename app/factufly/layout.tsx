@@ -21,6 +21,7 @@ import {
   BookOpenCheck,
   Wrench,
   Receipt,
+  ShoppingCart,
 } from "lucide-react";
 import { Sidebar } from "../components/layout/Sidebar";
 import { Topbar } from "../components/layout/Topbar";
@@ -421,9 +422,10 @@ export default function DashboardLayout({
         return true;
       })
       .map((item) => {
-        // Sin SUNAT, en Emisión solo queda "Nueva Venta" (que emite notas de venta).
+        // Sin SUNAT, "Emisión" tendría una sola opción: se muestra directo como "Nueva Venta"
+        // (que emite notas de venta), sin submenú.
         if (item.id === "operaciones" && !conSunat) {
-          return { ...item, children: item.children?.filter((c) => c.id === "boleta-facturaelectronica") };
+          return { ...item, label: "Nueva Venta", icon: ShoppingCart, children: undefined, ruta: RUTA_SEGURA_OFFLINE };
         }
         // El historial de caja es información de control: los facturadores
         // cuadran su turno desde Nueva Venta, pero no revisan los cierres.
