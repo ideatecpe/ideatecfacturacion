@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { FileText, Loader2, X } from "lucide-react";
 import { Sucursal } from "./types";
+import { useConfiguracion } from "@/hooks/useConfiguracion";
 
 export function SeriesSucursalModal({
   sucursal,
@@ -12,6 +13,7 @@ export function SeriesSucursalModal({
   onClose: () => void;
   onSave: (id: string, data: any) => Promise<void>;
 }) {
+  const { config } = useConfiguracion();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     serieFactura:                   sucursal.serieFactura,
@@ -44,7 +46,8 @@ export function SeriesSucursalModal({
     }
   };
 
-  const rows = [
+  // Sin SUNAT la empresa solo emite notas de venta: no se muestran las series electrónicas.
+  const rows = config?.usaSunat === false ? [] : [
     { label: "Factura",              serieKey: "serieFactura",               corrKey: "correlativoFactura" },
     { label: "Boleta",               serieKey: "serieBoleta",                corrKey: "correlativoBoleta" },
     { label: "Nota Crédito Factura", serieKey: "serieNotaCreditoFactura",    corrKey: "correlativoNotaCreditoFactura" },

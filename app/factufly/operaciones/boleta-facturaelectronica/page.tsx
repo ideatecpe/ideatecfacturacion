@@ -11,7 +11,7 @@ import EmisionRapidaPage from "../../emision/page";
 import CajaAutopago from "../components/CajaAutopago";
 import { sharedVentaStore } from "../sharedVentaStore";
 import { useAuth } from "@/context/AuthContext";
-import { useConfiguracion } from "@/hooks/useConfiguracion";
+import { useConfiguracion, aplicaSunat } from "@/hooks/useConfiguracion";
 import { useOfflineSales } from "@/app/components/offline/OfflineSalesProvider";
 import { useToast } from "@/app/components/ui/Toast";
 import { ControlCaja } from "@/app/components/caja/ControlCaja";
@@ -44,7 +44,9 @@ export default function BoletaFacturaElectronicaPage() {
   const router = useRouter();
 
   const [tipoManual, setTipoManual] = useState<Tipo | null>(null);
-  const tipo: Tipo =
+  // Sin SUNAT solo se emiten notas de venta: no hay selector ni boleta/factura.
+  const conSunat = aplicaSunat(config);
+  const tipo: Tipo = !conSunat ? "notaventa" :
     tipoManual ?? (
       config?.isBoletaOrFactura === "f" ? "factura" :
       config?.isBoletaOrFactura === "n" ? "notaventa" :
@@ -110,7 +112,8 @@ export default function BoletaFacturaElectronicaPage() {
           </div>
         </div>
 
-        {/* Toggle Boleta / Factura / Nota de Venta */}
+        {/* Toggle Boleta / Factura / Nota de Venta (sin SUNAT no hay nada que elegir) */}
+        {conSunat && (
         <div
           className="flex p-0.5 rounded-lg w-full sm:w-auto"
           style={{ background: "rgba(15,46,100,0.07)", border: "1px solid rgba(15,46,100,0.1)" }}
@@ -132,6 +135,7 @@ export default function BoletaFacturaElectronicaPage() {
             </button>
           ))}
         </div>
+        )}
       </div>
 
       {/* Contenido */}

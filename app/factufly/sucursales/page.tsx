@@ -25,6 +25,7 @@ import { NuevaSucursalModal } from "@/app/components/modalSucursales/Nuevasucurs
 import { EditarSucursalModal } from "@/app/components/modalSucursales/Editarsucursalmodal";
 import { SeriesSucursalModal } from "@/app/components/modalSucursales/Seriessucursalmodal";
 import { cn } from "@/app/utils/cn";
+import { useConfiguracion } from "@/hooks/useConfiguracion";
 
 function nextCodigo(sucursales: Sucursal[]): string {
   const nums = sucursales.map((s) => parseInt(s.codigo));
@@ -226,6 +227,9 @@ function SucursalCard({
 }: SucursalCardProps) {
   const habilitado = s.habilitado;
   const isToggling = togglingId === s.id;
+  // Sin SUNAT la empresa solo emite notas de venta: no se muestran las series electrónicas.
+  const { config } = useConfiguracion();
+  const sinSunat = config?.usaSunat === false;
 
   return (
     <div
@@ -285,6 +289,7 @@ function SucursalCard({
             Series de comprobantes
           </p>
           <div className="grid grid-cols-4 gap-2">
+            {!sinSunat && (<>
             <SeriesBadge label="Factura" value={s.serieFactura} />
             <SeriesBadge label="Boleta" value={s.serieBoleta} />
             <SeriesBadge
@@ -308,6 +313,7 @@ function SucursalCard({
               label="Guía Transp."
               value={s.serieGuiaTransportista}
             />
+            </>)}
             <SeriesBadge label="Nota Venta" value={s.serieNotaVenta} />
           </div>
         </div>

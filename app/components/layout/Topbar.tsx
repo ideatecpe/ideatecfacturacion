@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfiguracion } from "@/hooks/useConfiguracion";
 import { useState, useRef, useEffect } from "react";
 import {
   Menu,
@@ -205,11 +206,11 @@ export const Topbar = ({
 
   const isSuperAdmin = user?.rol === "superadmin";
   const {
-    lastRejected,
-    recentDocs,
-    totalPending,
+    lastRejected: lastRejectedSunat,
+    recentDocs: recentDocsSunat,
+    totalPending: totalPendingSunat,
     connected,
-    certInfo,
+    certInfo: certInfoSunat,
     generatedAt,
     yapeAlert,
     dismissYape,
@@ -221,6 +222,15 @@ export const Topbar = ({
         : null,
     empresaRuc: isSuperAdmin ? user?.ruc : null,
   });
+
+  // Empresas sin SUNAT (solo notas de venta): la campana no muestra avisos de SUNAT
+  // (comprobantes pendientes/rechazados ni certificado); el resto de avisos sigue igual.
+  const { config } = useConfiguracion();
+  const sinSunat = config?.usaSunat === false;
+  const lastRejected = sinSunat ? null : lastRejectedSunat;
+  const recentDocs = sinSunat ? [] : recentDocsSunat;
+  const totalPending = sinSunat ? 0 : totalPendingSunat;
+  const certInfo = sinSunat ? null : certInfoSunat;
 
   const isBeta = user?.environment === "beta";
   // Ingresos programados esperando su comprobante: siguen en la campanita hasta emitirlos o

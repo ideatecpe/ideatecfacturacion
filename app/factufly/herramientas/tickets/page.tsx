@@ -124,7 +124,9 @@ export default function TicketsPage() {
   const [errorEmisor, setErrorEmisor] = useState(false);
   const [perso, setPerso] = useState<TicketPersonalizado>(TICKET_POR_DEFECTO);
   const [guardado, setGuardado] = useState<TicketPersonalizado>(TICKET_POR_DEFECTO);
-  const [tipo, setTipo] = useState<TipoComprobanteTicket>("03");
+  const [tipoElegido, setTipo] = useState<TipoComprobanteTicket>("03");
+  // Sin SUNAT la empresa solo imprime notas de venta.
+  const tipo: TipoComprobanteTicket = config?.usaSunat === false ? "NV" : tipoElegido;
   const [anchoManual, setAnchoManual] = useState<58 | 80 | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [altoPreview, setAltoPreview] = useState(600);
@@ -381,7 +383,9 @@ export default function TicketsPage() {
           </div>
 
           <Segmentado
-            opciones={TIPOS.filter((t) => t.key !== "NV" || config.useNotaVenta).map((t) => ({ valor: t.key, label: t.label }))}
+            opciones={TIPOS.filter((t) =>
+              config.usaSunat === false ? t.key === "NV" : t.key !== "NV" || config.useNotaVenta,
+            ).map((t) => ({ valor: t.key, label: t.label }))}
             valor={tipo}
             onChange={(v) => setTipo(v as TipoComprobanteTicket)}
             ancho

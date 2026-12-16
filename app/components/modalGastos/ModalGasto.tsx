@@ -163,7 +163,7 @@ export function ModalGasto({
     setIntento(false);
     setError(null);
     setEmitir(false);
-    setComprobanteEmitir(config?.isBoletaOrFactura === "f" ? "01" : "03");
+    setComprobanteEmitir(config?.usaSunat === false ? "NV" : config?.isBoletaOrFactura === "f" ? "01" : "03");
     subidasSinGuardar.current = [];
     const hoy = new Date();
     setRepetir(!!programado || iniciarRepitiendo);
@@ -745,7 +745,9 @@ export function ModalGasto({
             {emitir && (
               <div className="mt-2.5 space-y-2">
                 <div className="flex flex-wrap gap-1.5">
-                  {OPCIONES_EMISION.filter((o) => o.codigo !== "NV" || config?.useNotaVenta).map((o) => (
+                  {OPCIONES_EMISION.filter((o) =>
+                    config?.usaSunat === false ? o.codigo === "NV" : o.codigo !== "NV" || config?.useNotaVenta,
+                  ).map((o) => (
                     <button
                       key={o.codigo}
                       type="button"
@@ -874,7 +876,9 @@ export function ModalGasto({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {([null, "03", "01", "NV"] as (ComprobanteProgramado | null)[])
-                .filter((c) => c !== "NV" || config?.useNotaVenta)
+                .filter((c) =>
+                  config?.usaSunat === false ? c === null || c === "NV" : c !== "NV" || config?.useNotaVenta,
+                )
                 .map((c) => (
                   <button
                     key={c ?? "sin"}

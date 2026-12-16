@@ -38,7 +38,14 @@ export interface Configuracion {
   ticketPersonalizado?: string | null;
   /** Habilita el módulo de Gastos (registro, categorías y presupuestos). */
   usaGastos?: boolean | null;
+  /** false = la empresa trabaja sin SUNAT: solo notas de venta, sin módulos SUNAT/SIRE.
+   *  null/undefined = emite comprobantes electrónicos (comportamiento de siempre). */
+  usaSunat?: boolean | null;
 }
+
+/** Si la empresa emite comprobantes electrónicos (boletas, facturas, NC/ND, guías). */
+export const aplicaSunat = (config: Pick<Configuracion, "usaSunat"> | null | undefined): boolean =>
+  config?.usaSunat !== false;
 
 // Cache a nivel de módulo: evita que un remount (p.ej. cambiar Boleta <-> Factura)
 // arranque con config=null y muestre valores por defecto (IGV 18%) mientras carga.

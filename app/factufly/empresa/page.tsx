@@ -15,6 +15,8 @@ import {
   Printer,
   ReceiptText,
   Layers,
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
 import axios from "axios";
 import { useToast } from "@/app/components/ui/Toast";
@@ -25,6 +27,7 @@ import { useAuth } from "@/context/AuthContext";
 import { notificarConfiguracionActualizada } from "@/hooks/useConfiguracion";
 import { LogoCropper } from "@/app/components/ui/LogoCropper";
 import { QRCodeSVG } from "qrcode.react";
+import { Modal } from "@/app/components/ui/Modal";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -96,6 +99,8 @@ interface Configuracion {
   usaLotePorPeps:    boolean;
   impresionRapida?:  boolean | null;
   usaGastos?:        boolean | null;
+  /** false = la empresa trabaja sin SUNAT (solo notas de venta). null/true = emite electrónicos. */
+  usaSunat?:         boolean | null;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -660,6 +665,8 @@ export default function ConfiguracionPage() {
   const [config,        setConfig]        = useState<Configuracion | null>(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingConfig,  setSavingConfig]  = useState(false);
+  // Confirmación antes de pasar la empresa a "sin SUNAT" (solo notas de venta).
+  const [confirmarSinSunat, setConfirmarSinSunat] = useState(false);
   // Texto libre mientras se edita el umbral: permite dejarlo vacío momentáneamente
   // sin que se fuerce el valor por defecto (10) en cada tecla.
   const [umbralInput, setUmbralInput] = useState<string | null>(null);
@@ -976,6 +983,41 @@ export default function ConfiguracionPage() {
         return { ...prev, [key]: val };
       });
     };
+
+  // Activar SUNAT es directo; desactivarlo pide confirmación porque oculta la emisión
+  // electrónica y deja la empresa solo con notas de venta.
+  const cambiarUsaSunat = (activar: boolean) => {
+    if (!canEdit) return;
+    if (activar) {
+      setConfig((prev) =>
+        prev
+          ? { ...prev, usaSunat: true, isBoletaOrFactura: prev.isBoletaOrFactura === "n" ? "b" : prev.isBoletaOrFactura }
+          : prev,
+      );
+      return;
+    }
+    setConfirmarSinSunat(true);
+  };
+
+  const aplicarSinSunat = () => {
+    setConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            usaSunat: false,
+            // Sin SUNAT la única venta posible es la nota de venta.
+            useNotaVenta: true,
+            isBoletaOrFactura: "n",
+            // Módulos que solo tienen sentido con comprobantes electrónicos.
+            isEnvioResumen: false,
+            usaSire: false,
+            guiaRemision: false,
+            cargaComprobantes: false,
+          }
+        : prev,
+    );
+    setConfirmarSinSunat(false);
+  };
 
   // ── PUT empresa ───────────────────────────────────────────────────────────
   const handleSave = async (e: React.FormEvent) => {
@@ -1335,6 +1377,30 @@ export default function ConfiguracionPage() {
                 </div>
               </div>
 
+              {/* ── Emisión electrónica (SUNAT) ── */}
+              <div>
+                <div className="mx-3 mb-3">
+                  <SectionHeader
+                    icon={ShieldCheck}
+                    title="Emisión electrónica (SUNAT)"
+                    subtitle="Boletas, facturas, notas de crédito/débito y guías"
+                  />
+                </div>
+                <div className="rounded-xl border border-gray-100 overflow-hidden">
+                  <div className="flex items-center justify-between gap-4 px-4 py-3 bg-white">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">Aplica SUNAT</p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {config.usaSunat !== false
+                          ? "La empresa emite comprobantes electrónicos y usa los módulos SUNAT y SIRE"
+                          : "La empresa trabaja sin SUNAT: solo emite notas de venta (control interno)"}
+                      </p>
+                    </div>
+                    <Toggle checked={config.usaSunat !== false} onChange={cambiarUsaSunat} disabled={!canEdit} />
+                  </div>
+                </div>
+              </div>
+
               {/* ── Comprobantes ── */}
               <div>
                 <div className="mx-3 mb-3">
@@ -1371,7 +1437,8 @@ export default function ConfiguracionPage() {
                       ))}
                     </div>
                   </div>
-                  {/* Tipo por defecto */}
+                  {/* Tipo por defecto (sin SUNAT siempre es nota de venta) */}
+                  {config.usaSunat !== false && (
                   <div className="flex items-center justify-between gap-4 px-4 py-3 bg-white">
                     <div>
                       <p className="text-sm font-medium text-gray-800">Tipo por defecto</p>
@@ -1397,6 +1464,7 @@ export default function ConfiguracionPage() {
                       ))}
                     </div>
                   </div>
+                  )}
                   {/* Toggles de comprobantes */}
                   {([
                     { key: "afectacionIgv"   as const, label: "Afectación IGV",       desc: "Permitir configurar la afectación al IGV" },
@@ -1404,7 +1472,9 @@ export default function ConfiguracionPage() {
                     { key: "itemsDefecto"    as const, label: "Ítems por defecto",     desc: "Cargar ítems predeterminados al emitir" },
                     { key: "isCredito"       as const, label: "Ventas al crédito",     desc: "Permitir comprobantes a crédito" },
                     { key: "isEnvioResumen"  as const, label: "Envío de resumen",      desc: "Enviar resumen diario a SUNAT" },
-                  ] as { key: keyof Configuracion; label: string; desc: string }[]).map(({ key, label, desc }) => (
+                  ] as { key: keyof Configuracion; label: string; desc: string }[])
+                    .filter(({ key }) => config.usaSunat !== false || key !== "isEnvioResumen")
+                    .map(({ key, label, desc }) => (
                     <div key={key} className="flex items-center justify-between gap-4 px-4 py-3 bg-white">
                       <div>
                         <p className="text-sm font-medium text-gray-800">{label}</p>
@@ -1483,7 +1553,12 @@ export default function ConfiguracionPage() {
                     { key: "usaSire"             as const, label: "SIRE (Registro de Ventas)", desc: "Módulo de cierre mensual del RVIE ante SUNAT" },
                     { key: "administraCaja"      as const, label: "Administrar apertura/cierres de caja", desc: "Exige aperturar caja para vender y habilita el cuadre por turnos" },
                     { key: "usaGastos"           as const, label: "Gastos e ingresos",      desc: "Gastos e ingresos del negocio, programados, presupuestos y resumen del mes" },
-                  ] as { key: keyof Configuracion; label: string; desc: string }[]).map(({ key, label, desc }) => (
+                  ] as { key: keyof Configuracion; label: string; desc: string }[])
+                    .filter(({ key }) =>
+                      config.usaSunat !== false ||
+                      !["guiaRemision", "cargaComprobantes", "useNotaVenta", "usaSire"].includes(key),
+                    )
+                    .map(({ key, label, desc }) => (
                     <div key={key} className="flex items-center justify-between gap-4 px-4 py-3 bg-white">
                       <div>
                         <p className="text-sm font-medium text-gray-800">{label}</p>
@@ -1651,6 +1726,36 @@ export default function ConfiguracionPage() {
           onCancel={() => setImageToCrop(null)}
         />
       )}
+
+      <Modal
+        isOpen={confirmarSinSunat}
+        onClose={() => setConfirmarSinSunat(false)}
+        title="Trabajar sin SUNAT"
+        className="max-w-md"
+      >
+        <div className="space-y-3 text-sm text-gray-600">
+          <div className="flex gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-100">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-amber-800 text-xs leading-relaxed">
+              La empresa solo podrá emitir <strong>notas de venta</strong>. Se ocultarán boletas, facturas,
+              notas de crédito y débito, guías de remisión y los módulos SUNAT y SIRE.
+            </p>
+          </div>
+          <p className="text-xs leading-relaxed">
+            Los comprobantes electrónicos que ya emitiste siguen en Comprobantes y en los reportes,
+            pero ya no podrás emitirles notas de crédito o débito. Puedes volver a activar SUNAT cuando quieras.
+          </p>
+          <p className="text-xs text-gray-400">El cambio se aplica al guardar la configuración.</p>
+        </div>
+        <div className="flex justify-end gap-3 mt-5">
+          <Button variant="outline" type="button" onClick={() => setConfirmarSinSunat(false)}>
+            Cancelar
+          </Button>
+          <Button type="button" onClick={aplicarSinSunat}>
+            Sí, trabajar sin SUNAT
+          </Button>
+        </div>
+      </Modal>
     </>
   );
 }

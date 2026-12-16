@@ -180,6 +180,26 @@ export default function DashboardLayout({
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // Empresas sin SUNAT: si llegan por enlace o URL a una pantalla de comprobantes
+  // electrónicos (SUNAT, SIRE, NC/ND, guías), se las regresa al dashboard.
+  React.useEffect(() => {
+    if (config?.usaSunat !== false) return;
+    const rutasSoloSunat = [
+      "/factufly/sunat",
+      "/factufly/sire",
+      "/factufly/guiasremision",
+      "/factufly/carga-comprobantes",
+      "/factufly/operaciones/nota-credito",
+      "/factufly/operaciones/nota-debito",
+      "/factufly/operaciones/guia-remision",
+      "/factufly/operaciones/boleta",
+      "/factufly/operaciones/factura",
+    ];
+    if (rutasSoloSunat.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
+      router.replace("/factufly/dashboard");
+    }
+  }, [config?.usaSunat, pathname, router]);
+
   React.useEffect(() => {
     if (pathname === "/factufly" || pathname === "/factufly/") {
       router.push("/factufly/dashboard");
@@ -381,8 +401,13 @@ export default function DashboardLayout({
     // datos de la empresa ni configuración SUNAT.
     const soloAdministrativo = new Set(["usuarios", "sucursales", "empresa", "sunat"]);
 
+    // Empresas sin SUNAT: solo notas de venta, sin módulos de comprobantes electrónicos.
+    const conSunat = config?.usaSunat !== false;
+    const soloConSunat = new Set(["sunat", "sire", "guiasremision", "carga-comprobantes"]);
+
     return todosLosMenuItems
       .filter((item) => {
+        if (!conSunat && soloConSunat.has(item.id)) return false;
         if (item.id === "trabajadores")      return config?.trabajadores ?? false;
         if (item.id === "guiasremision")     return config?.guiaRemision ?? false;
         if (item.id === "carga-comprobantes") return config?.cargaComprobantes ?? false;
@@ -396,6 +421,10 @@ export default function DashboardLayout({
         return true;
       })
       .map((item) => {
+        // Sin SUNAT, en Emisión solo queda "Nueva Venta" (que emite notas de venta).
+        if (item.id === "operaciones" && !conSunat) {
+          return { ...item, children: item.children?.filter((c) => c.id === "boleta-facturaelectronica") };
+        }
         // El historial de caja es información de control: los facturadores
         // cuadran su turno desde Nueva Venta, pero no revisan los cierres.
         if (item.id === "caja" && esFacturador) {

@@ -28,7 +28,9 @@ const PESTANAS: { codigo: ComprobanteIngreso; nombre: string }[] = [
 export function EmisionIngreso({ onVolver }: { onVolver: () => void }) {
   const { config } = useConfiguracion();
   const { ingreso, registrado } = useSyncExternalStore(suscribirEmision, leerEmision, leerEmisionServidor);
-  const [comprobante, setComprobante] = useState<ComprobanteIngreso>(ingreso?.tipoComprobante ?? "03");
+  const [comprobanteElegido, setComprobante] = useState<ComprobanteIngreso>(ingreso?.tipoComprobante ?? "03");
+  // Sin SUNAT el ingreso solo puede emitirse como nota de venta.
+  const comprobante: ComprobanteIngreso = config?.usaSunat === false ? "NV" : comprobanteElegido;
 
   const volver = () => {
     cerrarEmisionIngreso();
@@ -67,7 +69,9 @@ export function EmisionIngreso({ onVolver }: { onVolver: () => void }) {
         </div>
         {!registrado && (
           <div className="flex p-0.5 rounded-lg w-full sm:w-auto bg-[#0f2e64]/7 border border-[#0f2e64]/10">
-            {PESTANAS.filter((p) => p.codigo !== "NV" || config?.useNotaVenta).map((p) => (
+            {PESTANAS.filter((p) =>
+              config?.usaSunat === false ? p.codigo === "NV" : p.codigo !== "NV" || config?.useNotaVenta,
+            ).map((p) => (
               <button
                 key={p.codigo}
                 type="button"

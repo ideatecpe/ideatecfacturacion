@@ -1217,6 +1217,13 @@ export function CajaAutopagoVista({
 
   const igvPct = config?.igv ? parseFloat(config.igv) : 18;
 
+  // Empresas sin SUNAT: la única venta posible es la nota de venta. Cualquier camino que
+  // cambie el tipo (RUC del cliente, pedido online, reinicio de venta) vuelve aquí a NV.
+  const sinSunat = config?.usaSunat === false;
+  useEffect(() => {
+    if (sinSunat && tipoComprobante !== "Nota de Venta") setTipoComprobante("Nota de Venta");
+  }, [sinSunat, tipoComprobante]);
+
   useEffect(() => {
     if (!config || tipoSinDocInitRef.current) return;
     tipoSinDocInitRef.current = true;
@@ -3353,7 +3360,9 @@ export function CajaAutopagoVista({
               <div className="text-xs mt-1.5 px-1">{estadoClienteInline}</div>
             ) : (
               <p className="text-xs text-gray-400 mt-1 px-1">
-                DNI/CE → Boleta{config?.useNotaVenta ? " o Nota de Venta" : ""} · RUC → Factura · Vacío → Clientes varios
+                {sinSunat
+                  ? "DNI, CE o RUC del cliente · Vacío → Clientes varios"
+                  : <>DNI/CE → Boleta{config?.useNotaVenta ? " o Nota de Venta" : ""} · RUC → Factura · Vacío → Clientes varios</>}
               </p>
             )}
           </div>
@@ -4051,7 +4060,8 @@ export function CajaAutopagoVista({
           <div className="space-y-4 flex flex-col justify-between">
             <div>
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">Comprobante</p>
-              <div className={`grid gap-2 ${config?.useNotaVenta ? "grid-cols-3" : "grid-cols-2"}`}>
+              <div className={`grid gap-2 ${sinSunat ? "grid-cols-1" : config?.useNotaVenta ? "grid-cols-3" : "grid-cols-2"}`}>
+                {!sinSunat && (
                 <button
                   type="button"
                   onClick={() => elegirTipoComprobante("Boleta")}
@@ -4063,7 +4073,8 @@ export function CajaAutopagoVista({
                 >
                   <FileText className="w-3.5 h-3.5" /> Boleta
                 </button>
-                {config?.useNotaVenta && (
+                )}
+                {(config?.useNotaVenta || sinSunat) && (
                   <button
                     type="button"
                     onClick={() => elegirTipoComprobante("Nota de Venta")}
@@ -4076,6 +4087,7 @@ export function CajaAutopagoVista({
                     <Receipt className="w-3.5 h-3.5" /> N. Venta
                   </button>
                 )}
+                {!sinSunat && (
                 <button
                   type="button"
                   onClick={() => elegirTipoComprobante("Factura")}
@@ -4087,6 +4099,7 @@ export function CajaAutopagoVista({
                 >
                   <FileText className="w-3.5 h-3.5" /> Factura
                 </button>
+                )}
               </div>
 
               {tipoComprobante === "Boleta" && totales.total >= 700 && (!documentoTrim || documentoTrim.length < 8) && (
