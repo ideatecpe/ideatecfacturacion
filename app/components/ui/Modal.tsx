@@ -1,4 +1,4 @@
-import React, { useEffect, useSyncExternalStore } from 'react';
+import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -14,6 +14,16 @@ interface ModalProps {
    * fondo (mismo bg-black/20 backdrop-blur-sm de siempre) quede por encima del modal padre. */
   elevated?: boolean;
 }
+
+// Dentro de una ventana flotante (p. ej. las Ventas rápidas, que usan z-index 100+ y crecen
+// al traerlas al frente) el modal debe dibujarse dentro de esa ventana, como antes: si se
+// manda a <body> queda debajo de la ventana y no se puede usar (cobrar, limpiar, etc.).
+const ModalEnLineaContext = createContext(false);
+
+/** Envuelve un contenedor flotante para que sus modales se dibujen dentro de él y no en <body>. */
+export const ModalesEnLinea = ({ children }: { children: React.ReactNode }) => (
+  <ModalEnLineaContext.Provider value={true}>{children}</ModalEnLineaContext.Provider>
+);
 
 // Pila de modales abiertos: con ESC solo debe cerrarse el que está más arriba
 // (p. ej. un modal "elevated" abierto encima de otro), no todos a la vez.
@@ -36,14 +46,11 @@ export const Modal = ({ isOpen, onClose, title, children, className, elevated = 
     };
   }, [isOpen, onClose]);
 
+  const enLinea = useContext(ModalEnLineaContext);
   // Solo en el cliente: en el servidor no hay document.body donde montar el portal.
   const enCliente = useSyncExternalStore(suscripcionVacia, () => true, () => false);
-  if (!enCliente) return null;
 
-  // Se monta en <body> (portal) y no dentro de la página: si el modal queda como hijo de un
-  // contenedor con space-y-*, el margen extra hacía aparecer la barra de scroll y la tabla
-  // del fondo se reacomodaba al abrir/cerrar.
-  return createPortal(
+  const contenido = (
     <AnimatePresence>
       {isOpen && (
         <>
@@ -84,9 +91,15 @@ export const Modal = ({ isOpen, onClose, title, children, className, elevated = 
           </div>
         </>
       )}
-    </AnimatePresence>,
-    document.body,
+    </AnimatePresence>
   );
+
+  if (enLinea) return contenido;
+  if (!enCliente) return null;
+  // Fuera de ventanas flotantes se monta en <body> (portal) y no dentro de la página: si el
+  // modal queda como hijo de un contenedor con space-y-*, el margen extra hacía aparecer la
+  // barra de scroll y la tabla del fondo se reacomodaba al abrir/cerrar.
+  return createPortal(contenido, document.body);
 };
 
 const suscripcionVacia = () => () => {};

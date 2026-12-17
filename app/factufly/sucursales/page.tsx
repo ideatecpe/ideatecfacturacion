@@ -214,6 +214,8 @@ interface SucursalCardProps {
   onSeries: () => void;
   onToggle: () => void;
   togglingId: string | null;
+  /** La empresa trabaja sin SUNAT: no se muestran las series electrónicas. */
+  sinSunat: boolean;
 }
 
 function SucursalCard({
@@ -224,12 +226,10 @@ function SucursalCard({
   onSeries,
   onToggle,
   togglingId,
+  sinSunat,
 }: SucursalCardProps) {
   const habilitado = s.habilitado;
   const isToggling = togglingId === s.id;
-  // Sin SUNAT la empresa solo emite notas de venta: no se muestran las series electrónicas.
-  const { config } = useConfiguracion();
-  const sinSunat = config?.usaSunat === false;
 
   return (
     <div
@@ -364,6 +364,9 @@ function SucursalCard({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function SucursalesPage() {
   const { showToast } = useToast();
+  // Una sola lectura de la configuración para todas las tarjetas.
+  const { config } = useConfiguracion();
+  const sinSunat = config?.usaSunat === false;
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [search, setSearch] = useState("");
   const [pageSize] = useState(10);
@@ -672,6 +675,7 @@ export default function SucursalesPage() {
               canManage={canManage}
               isSuperadmin={isSuperadmin}
               togglingId={togglingId}
+              sinSunat={sinSunat}
               onEditar={() => setModalEditar(s)}
               onSeries={() => setModalSeries(s)}
               onToggle={() => handleToggleEstado(s.id)}

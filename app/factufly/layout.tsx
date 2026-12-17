@@ -506,6 +506,7 @@ export default function DashboardLayout({
                 toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
                 activeView={activeView}
                 activeSubViewLabel={activeSubViewLabel}
+                sinSunat={config?.usaSunat === false}
               />
               {/* La Caja Autopago ocupa la pantalla completa: sus columnas ya traen
                   su propio margen interior y el del layout solo le robaba espacio. */}

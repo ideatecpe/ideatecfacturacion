@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalesEnLinea } from "@/app/components/ui/Modal";
 import React, { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import { GripHorizontal, Minus } from "lucide-react";
 import {
@@ -504,6 +505,9 @@ export const VentasRapidas = memo(function VentasRapidas({
 
             {/* Contenido de la Caja Autopago */}
             <div className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2 bg-gray-50 cursor-default">
+              {/* Sus modales (cobro, limpiar carrito…) se dibujan dentro de esta ventana: si fueran
+                  a <body> quedarían debajo de ella, que usa z-index 100+. */}
+              <ModalesEnLinea>
               <CajaAutopagoVista
                 recursos={recursos}
                 activo={slot.abierta && isEnfocado}
@@ -513,6 +517,7 @@ export const VentasRapidas = memo(function VentasRapidas({
                 onCarritoCambio={settersCarrito[idx]}
                 onVentaTerminada={minimizadores[idx]}
               />
+              </ModalesEnLinea>
             </div>
 
             {/* Agarrador para redimensionar en esquina inferior derecha */}

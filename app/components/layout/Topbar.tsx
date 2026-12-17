@@ -1,6 +1,5 @@
 "use client";
 
-import { useConfiguracion } from "@/hooks/useConfiguracion";
 import { useState, useRef, useEffect } from "react";
 import {
   Menu,
@@ -154,6 +153,8 @@ interface TopbarProps {
   toggleSidebar: () => void;
   activeView: View;
   activeSubViewLabel?: string;
+  /** La empresa trabaja sin SUNAT (viene de la configuración que ya carga el layout). */
+  sinSunat?: boolean;
 }
 
 export const Topbar = ({
@@ -161,6 +162,7 @@ export const Topbar = ({
   toggleSidebar,
   activeView,
   activeSubViewLabel,
+  sinSunat = false,
 }: TopbarProps) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
@@ -225,8 +227,6 @@ export const Topbar = ({
 
   // Empresas sin SUNAT (solo notas de venta): la campana no muestra avisos de SUNAT
   // (comprobantes pendientes/rechazados ni certificado); el resto de avisos sigue igual.
-  const { config } = useConfiguracion();
-  const sinSunat = config?.usaSunat === false;
   const lastRejected = sinSunat ? null : lastRejectedSunat;
   const recentDocs = sinSunat ? [] : recentDocsSunat;
   const totalPending = sinSunat ? 0 : totalPendingSunat;

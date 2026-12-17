@@ -3127,7 +3127,7 @@ export function CajaAutopagoVista({
                 <Zap size={14} />
                 <span className="hidden sm:inline">Venta rápida</span>
                 {ventasRapidas[0].items > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-[10px] font-bold text-gray-900 flex items-center justify-center tabular-nums shadow-sm">
+                  <span className="absolute top-0.5 -right-2 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 ring-2 ring-white text-[10px] font-bold text-gray-900 flex items-center justify-center tabular-nums shadow-sm">
                     {ventasRapidas[0].items}
                   </span>
                 )}
@@ -3146,7 +3146,7 @@ export function CajaAutopagoVista({
                 >
                   <Zap size={13} />
                   <span className="tabular-nums">{cfg.key}</span>
-                  <span className="absolute -top-1.5 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-[10px] font-bold text-gray-900 flex items-center justify-center tabular-nums shadow-sm">
+                  <span className="absolute top-0.5 -right-2 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 ring-2 ring-white text-[10px] font-bold text-gray-900 flex items-center justify-center tabular-nums shadow-sm">
                     {vr.items}
                   </span>
                 </button>
