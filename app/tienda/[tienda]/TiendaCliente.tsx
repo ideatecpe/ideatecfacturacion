@@ -34,13 +34,15 @@ import { colorBarraTienda, variablesTemaTienda } from "@/lib/colores";
 import BarraCategorias, { IconoDeSeccion } from "./BarraCategorias";
 import CheckoutPedido, { LineaCarrito } from "./CheckoutPedido";
 import SeguimientoPedido from "./SeguimientoPedido";
-import SliderBanners from "./SliderBanners";
+import AnimacionPedido from "./AnimacionPedido";
 import { formatoSoles, guardarLocal, leerLocal, normalizar } from "./formato";
 
 type Carrito = Record<number, number>;
 
 const claveCarrito = (sucursalId: number) => `tienda_carrito_${sucursalId}`;
 const clavePedido = (sucursalId: number) => `tienda_pedido_${sucursalId}`;
+/** WhatsApp con el pedido en curso ya escrito, por si el cliente no llegó a enviarlo. */
+const claveWhatsapp = (sucursalId: number) => `tienda_whatsapp_${sucursalId}`;
 const claveUltimoPedido = (sucursalId: number) => `tienda_ultimo_pedido_${sucursalId}`;
 const claveCatalogo = (clave: string, entorno: string | null) =>
   `tienda_catalogo_${entorno === "beta" ? "beta" : "prod"}_${clave.toLowerCase()}`;
@@ -138,6 +140,7 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
   }, [marcaBuscador]);
 
   const [tokenPedido, setTokenPedido] = useState<string | null>(null);
+  const [enlacePedido, setEnlacePedido] = useState<string | null>(null);
   const [verSeguimiento, setVerSeguimiento] = useState(false);
 
   // Barra del celular (hora, batería) del mismo color que lo que se ve arriba: el
@@ -178,6 +181,7 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
       setUltimoPedido(leerLocal<Carrito>(claveUltimoPedido(sucursal), {}));
       const token = leerLocal<string | null>(clavePedido(sucursal), null);
       setTokenPedido(token);
+      setEnlacePedido(token ? leerLocal<string | null>(claveWhatsapp(sucursal), null) : null);
       setVerSeguimiento(!!token);
       setCarritoRestaurado(true);
     };
@@ -359,8 +363,6 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
     return null;
   }, [tienda?.logoBase64, tienda?.ruc]);
 
-  const banners = useMemo(() => (tienda?.banners ?? []).map((b) => b.url).filter(Boolean), [tienda?.banners]);
-
   const cantidadCombos = useMemo(() => productos.filter((p) => p.esCombo).length, [productos]);
 
   const inputBusquedaRef = useRef<HTMLInputElement>(null);
@@ -434,7 +436,7 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
     setAviso("Agregamos lo que pediste la última vez");
   };
 
-  const alCrearPedido = (creado: PedidoCreado) => {
+  const alCrearPedido = (creado: PedidoCreado, enlace: string | null) => {
     if (!sucursalId) return;
     const pedido: Carrito = Object.fromEntries(lineas.map((l) => [l.producto.productoId, l.cantidad]));
     guardarLocal(claveUltimoPedido(sucursalId), pedido);
@@ -442,13 +444,19 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
     setCarrito({});
     guardarLocal(clavePedido(sucursalId), creado.token);
     setTokenPedido(creado.token);
+    guardarLocal(claveWhatsapp(sucursalId), enlace);
+    setEnlacePedido(enlace);
     setMostrarCheckout(false);
     setVerSeguimiento(true);
     window.scrollTo({ top: 0 });
   };
 
   const alTerminarPedido = () => {
-    if (sucursalId) guardarLocal(clavePedido(sucursalId), null);
+    if (sucursalId) {
+      guardarLocal(clavePedido(sucursalId), null);
+      guardarLocal(claveWhatsapp(sucursalId), null);
+    }
+    setEnlacePedido(null);
     setTokenPedido(null);
     setVerSeguimiento(false);
     void recargarProductos();
@@ -483,6 +491,7 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
       <SeguimientoPedido
         token={tokenPedido}
         tienda={tienda}
+        enlaceWhatsapp={enlacePedido}
         onSeguirComprando={() => setVerSeguimiento(false)}
         onPedidoTerminado={alTerminarPedido}
       />
@@ -730,11 +739,11 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
                   ? `Pide desde tu celular y te lo llevamos a la mesa ${mesaQr}. Rápido, fácil y sin colas.`
                   : tienda.permiteMesa && (tienda.cantidadMesas ?? 0) === 0
                     ? tienda.permiteDelivery
-                      ? "Recógelo en caja, pídelo a tu mesa o te lo llevamos a tu casa. Rápido, fácil y sin colas."
-                      : "Recógelo listo en caja o pídelo directo a tu mesa si estás en el local. Rápido, fácil y sin colas."
+                      ? "Recógelo en tienda, pídelo a tu mesa o te lo llevamos a tu casa. Rápido, fácil y sin colas."
+                      : "Recógelo listo en tienda o pídelo directo a tu mesa si estás en el local. Rápido, fácil y sin colas."
                     : tienda.permiteDelivery
-                      ? "Recógelo listo en caja o te lo llevamos a tu casa. Rápido, fácil y sin colas."
-                      : "Recógelo listo en caja. Rápido, fácil y sin colas."}
+                      ? "Recógelo listo en tienda o te lo llevamos a tu casa. Rápido, fácil y sin colas."
+                      : "Recógelo listo en tienda. Rápido, fácil y sin colas."}
             </p>
 
             {/* Botones de Acción */}
@@ -810,15 +819,15 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
             )}
           </motion.div>
 
-          {/* Columna Derecha – Banner rectangular sin borde exterior (solo en escritorio) */}
+          {/* Columna Derecha – Animación del celular a la canasta (solo en escritorio) */}
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.08, ease: "easeOut" }}
-            className="hidden lg:block lg:col-span-6 relative w-full max-w-[430px] ml-auto"
+            className="hidden lg:block lg:col-span-6 relative w-full max-w-[450px] ml-auto"
           >
-            <div className="relative rounded-2xl overflow-hidden aspect-[16/9] w-full group bg-slate-950">
-              <SliderBanners imagenes={banners} alt="Haz tu pedido desde donde estés" />
+            <div className="relative aspect-[480/276] w-full">
+              <AnimacionPedido titulo="Haz tu pedido desde donde estés" />
             </div>
           </motion.div>
         </div>
@@ -1026,7 +1035,7 @@ export default function TiendaCliente({ clave, entorno, mesaInicial }: Props) {
             <button
               type="button"
               onClick={() => setMostrarCheckout(true)}
-              className="pointer-events-auto group mx-auto max-w-4xl w-full flex items-center gap-2.5 rounded-xl bg-[var(--t-pri,#0B1F49)] hover:bg-[var(--t-pri-hover,#122852)] text-[var(--t-sobre-pri,#FFFFFF)] px-3.5 py-2.5 shadow-xl shadow-[var(--t-pri,#0B1F49)]/25 active:scale-[0.99] transition-all text-sm cursor-pointer"
+              className="pointer-events-auto group mx-auto max-w-4xl w-full flex items-center gap-2.5 rounded-xl bg-[var(--t-pri,#0B1F49)] hover:bg-[var(--t-pri-hover,#122852)] text-[var(--t-sobre-pri,#FFFFFF)] px-3.5 py-[11.5px] shadow-xl shadow-[var(--t-pri,#0B1F49)]/25 active:scale-[0.99] transition-all text-sm cursor-pointer"
             >
               <span className="relative flex items-center">
                 <ShoppingBag className="w-4 h-4 text-[var(--t-sec,#FBBF24)]" />

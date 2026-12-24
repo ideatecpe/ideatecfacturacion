@@ -2578,7 +2578,8 @@ export function CajaAutopagoVista({
   useEffect(() => {
     if (!pedidoPorAbrir || items.length === 0) return;
     abrirPagoRef.current();
-    setMedioPago(pedidoPorAbrir.medioPago);
+    // "Por coordinar": el cliente no eligió en la tienda; el cajero marca lo que acordaron.
+    setMedioPago(pedidoPorAbrir.medioPago === "Por coordinar" ? "Efectivo" : pedidoPorAbrir.medioPago);
     setMontoRecibido((pedidoPorAbrir.pagaCon ?? totales.total).toFixed(2));
     setNotaPago(`Pedido web #${pedidoPorAbrir.numero}${pedidoPorAbrir.tipoEntrega === "DELIVERY" ? " · Delivery" : ""}`);
     setPedidoPorAbrir(null);

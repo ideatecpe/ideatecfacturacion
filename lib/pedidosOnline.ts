@@ -9,7 +9,15 @@ import { HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signal
 export type EstadoPedido = "PENDIENTE" | "ACEPTADO" | "LISTO" | "EN_CAMINO" | "ENTREGADO" | "CANCELADO";
 /** FIJO = un solo costo de envío. DISTANCIA = base (con km incluidos) + costo por km adicional. */
 export type ModoCostoDelivery = "FIJO" | "DISTANCIA";
-export type MedioPagoPedido = "Efectivo" | "Tarjeta" | "Yape";
+/** "Por coordinar" = el cliente no eligió: la tienda acuerda el pago con él por WhatsApp. */
+export type MedioPagoPedido = "Efectivo" | "Tarjeta" | "Yape" | "Por coordinar";
+
+/**
+ * Elegir el medio de pago en la tienda ("¿Cómo pagas?") está desactivado por ahora: el
+ * pedido se confirma y se paga hablando por WhatsApp. En true vuelve tal como estaba,
+ * en la tienda y en su configuración.
+ */
+export const PAGO_EN_TIENDA: boolean = false;
 export type TipoEntregaPedido = "RECOJO" | "MESA" | "DELIVERY";
 
 /** Turno de un día. dia = domingo=0 … sábado=6; horas "HH:mm". Un día ausente = cerrado. */
@@ -77,9 +85,6 @@ export interface BannerTienda {
   imageId?: string | null;
 }
 
-/** Hasta cuántas imágenes puede tener el banner. */
-export const MAX_BANNERS = 6;
-
 export interface TiendaOnlineConfig {
   slug: string | null;
   activa: boolean;
@@ -89,6 +94,8 @@ export interface TiendaOnlineConfig {
   aceptaYape: boolean;
   yapeNumero: string | null;
   yapeTitular: string | null;
+  /** Celular al que llegan los pedidos por WhatsApp (solo dígitos); null = el de la sucursal. */
+  whatsappPedidos: string | null;
   permiteRecojo: boolean;
   permiteMesa: boolean;
   mostrarAgotados: boolean;
@@ -135,7 +142,7 @@ export interface TiendaOnlineConfig {
   kmIncluidosDelivery: number;
   costoKmDelivery: number;
 
-  /** Imágenes del encabezado, en el orden en que pasan; vacío = la imagen de siempre. */
+  /** Ya no se muestran (el encabezado es una animación); se conservan para no perderlas al guardar. */
   banners: BannerTienda[];
 
   /** Colores "#RRGGBB"; null = el original. Con qrColor2 el QR va en degradado. */
@@ -163,6 +170,8 @@ export interface TiendaPublica {
   aceptaYape: boolean;
   yapeNumero: string | null;
   yapeTitular: string | null;
+  /** Ver TiendaOnlineConfig.whatsappPedidos. */
+  whatsappPedidos?: string | null;
   permiteRecojo: boolean;
   permiteMesa: boolean;
   ruc?: string | null;
@@ -200,7 +209,7 @@ export interface TiendaPublica {
   costoKmDelivery?: number;
   /** La empresa emite boletas y facturas (SUNAT configurado); si no, no se ofrece comprobante. */
   emiteComprobantes?: boolean;
-  /** Imágenes del encabezado (pasan solas); vacío = la imagen de siempre. */
+  /** Ya no se muestran: el encabezado es una animación. */
   banners?: BannerTienda[];
 
   /** Colores de marca "#RRGGBB"; null = los originales. */

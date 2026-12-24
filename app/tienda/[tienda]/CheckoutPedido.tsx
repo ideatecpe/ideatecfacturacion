@@ -29,6 +29,7 @@ import {
   CotizacionEnvio,
   ErrorTienda,
   MedioPagoPedido,
+  PAGO_EN_TIENDA,
   PedidoCreado,
   ProductoPublico,
   TiendaPublica,
@@ -38,6 +39,7 @@ import {
   tiendaApi,
 } from "@/lib/pedidosOnline";
 import { formatearCelular, formatoSoles, guardarLocal, leerLocal } from "./formato";
+import { enlaceWhatsapp, mensajePedido, numeroWhatsapp, prepararWhatsapp } from "./whatsapp";
 
 export interface LineaCarrito {
   producto: ProductoPublico;
@@ -53,7 +55,8 @@ interface Props {
   total: number;
   onCambiarCantidad: (producto: ProductoPublico, delta: number) => void;
   onCerrar: () => void;
-  onCreado: (pedido: PedidoCreado) => void;
+  /** `enlace`: WhatsApp de la tienda con el pedido ya escrito; null si no tiene número. */
+  onCreado: (pedido: PedidoCreado, enlace: string | null) => void;
   onCatalogoDesactualizado: () => void;
 }
 
@@ -246,9 +249,13 @@ export default function CheckoutPedido({
     ...(tienda.aceptaTarjeta && !esDelivery ? (["Tarjeta"] as const) : []),
   ];
   const [medioPagoElegido, setMedioPago] = useState<MedioPagoPedido>(mediosDisponibles[0] ?? "Efectivo");
-  const medioPago: MedioPagoPedido = mediosDisponibles.includes(medioPagoElegido)
-    ? medioPagoElegido
-    : (mediosDisponibles[0] ?? medioPagoElegido);
+  // Con el pago desactivado (ver PAGO_EN_TIENDA) la tienda lo acuerda por WhatsApp.
+  const medioPago: MedioPagoPedido = !PAGO_EN_TIENDA
+    ? "Por coordinar"
+    : mediosDisponibles.includes(medioPagoElegido)
+      ? medioPagoElegido
+      : (mediosDisponibles[0] ?? medioPagoElegido);
+  const whatsapp = numeroWhatsapp(tienda);
   const [pagaCon, setPagaCon] = useState("");
 
   const [captura, setCaptura] = useState<{ url: string | null; vistaPrevia: string } | null>(null);
@@ -339,7 +346,7 @@ export default function CheckoutPedido({
         if (cotizando) return "Estamos calculando el envío, un momento.";
         if (cotizacion && !cotizacion.disponible) return cotizacion.mensaje ?? "No podemos llevar el pedido a esa dirección.";
       }
-      if (mediosDisponibles.length === 0) return "Esta tienda no tiene medios de pago para delivery.";
+      if (PAGO_EN_TIENDA && mediosDisponibles.length === 0) return "Esta tienda no tiene medios de pago para delivery.";
       if (direccion.trim().length < 5) return "Escribe la dirección donde te llevamos el pedido.";
       if (!celular) return "Para el delivery necesitamos tu celular, por si el repartidor necesita ubicarte.";
     }
@@ -372,6 +379,8 @@ export default function CheckoutPedido({
 
     const tipoFinal: TipoComprobantePedido = quiereComprobante ? tipoComprobante : "NINGUNO";
     const documento = !quiereComprobante ? "" : tipoComprobante === "FACTURA" ? ruc : dni;
+    // Antes de cualquier espera: ver prepararWhatsapp.
+    const salida = whatsapp ? prepararWhatsapp() : null;
     setEnviando(true);
     setError(null);
     try {
@@ -406,8 +415,37 @@ export default function CheckoutPedido({
         },
         tienda.entorno,
       );
-      onCreado(creado);
+      const enlace = whatsapp
+        ? enlaceWhatsapp(
+            whatsapp,
+            mensajePedido({
+              tienda: tienda.nombreTienda,
+              numero: creado.numero,
+              total: creado.total,
+              lineas: lineas.map((l) => ({
+                nombre: l.producto.nombre,
+                cantidad: l.cantidad,
+                importe: Math.round(l.producto.precio * l.cantidad * 100) / 100,
+              })),
+              costoEnvio,
+              tipoEntrega,
+              mesa: mesaQr,
+              direccion: direccion.trim(),
+              referencia: referencia.trim(),
+              punto: parsearCoordenadas(ubicacion),
+              nombre: nombre.trim(),
+              telefono: telefono.trim(),
+              tipoComprobante: tipoFinal,
+              documento,
+              razonSocial: razonSocial.trim(),
+              observaciones: observaciones.trim(),
+            }),
+          )
+        : null;
+      onCreado(creado, enlace);
+      if (enlace) salida?.abrir(enlace);
     } catch (e) {
+      salida?.cancelar();
       setError(e instanceof Error ? e.message : "No se pudo enviar tu pedido. Intenta de nuevo.");
       // 409: cambió el stock o un producto dejó de estar disponible.
       if (e instanceof ErrorTienda && e.status === 409) onCatalogoDesactualizado();
@@ -513,7 +551,7 @@ export default function CheckoutPedido({
                         <Bike className="w-5 h-5" />
                       )
                     }
-                    titulo={opcion === "RECOJO" ? "Recojo en caja" : opcion === "MESA" ? "Llevar a mi mesa" : "Delivery"}
+                    titulo={opcion === "RECOJO" ? "Recojo en tienda" : opcion === "MESA" ? "Llevar a mi mesa" : "Delivery"}
                     detalle={
                       opcionesEntrega.length === 3
                         ? undefined
@@ -780,7 +818,8 @@ export default function CheckoutPedido({
           </Seccion>
           )}
 
-          {/* ── Pago ── */}
+          {/* ── Pago (desactivado por ahora: ver PAGO_EN_TIENDA) ── */}
+          {PAGO_EN_TIENDA && (
           <Seccion titulo="¿Cómo pagas?">
             <div className={`grid gap-2 ${mediosDisponibles.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
               {mediosDisponibles.map((m) => (
@@ -927,6 +966,7 @@ export default function CheckoutPedido({
               </div>
             )}
           </Seccion>
+          )}
 
           <Seccion titulo="Indicaciones (opcional)">
             <textarea
@@ -977,6 +1017,11 @@ export default function CheckoutPedido({
             {enviando ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-4 h-4" />}
             {enviando ? "Enviando pedido…" : "Enviar pedido"}
           </button>
+          {whatsapp && (
+            <p className="text-center text-[11px] text-slate-500">
+              Se abrirá WhatsApp con tu pedido listo para enviar. Ahí la tienda te confirma y coordinan el pago.
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -5,9 +5,9 @@ import {
   BellRing,
   Bike,
   ChefHat,
-  CircleCheckBig,
   Clock,
   Loader2,
+  MessageCircle,
   ShoppingBag,
   Store,
   UtensilsCrossed,
@@ -27,6 +27,8 @@ import { formatoSoles } from "./formato";
 interface Props {
   token: string;
   tienda: TiendaPublica;
+  /** WhatsApp de la tienda con este pedido ya escrito; null si no tiene número. */
+  enlaceWhatsapp: string | null;
   onSeguirComprando: () => void;
   onPedidoTerminado: () => void;
 }
@@ -34,12 +36,12 @@ interface Props {
 // Los cambios llegan al instante por SignalR; la consulta periódica solo cubre
 // el caso de que la conexión en tiempo real no esté disponible.
 const CONSULTA_RESPALDO_MS = 15000;
-// Recojo y mesa terminan en cuanto la caja emite la venta. El delivery sigue con
-// "en camino" y "entregado".
+// Recojo y mesa terminan en cuanto la caja emite la venta. El delivery, cuando sale a
+// reparto: la tienda no marca la entrega.
 const ESTADOS_FINALES: EstadoPedido[] = ["LISTO", "ENTREGADO", "CANCELADO"];
-const ESTADOS_FINALES_DELIVERY: EstadoPedido[] = ["ENTREGADO", "CANCELADO"];
+const ESTADOS_FINALES_DELIVERY: EstadoPedido[] = ["EN_CAMINO", "ENTREGADO", "CANCELADO"];
 
-export default function SeguimientoPedido({ token, tienda, onSeguirComprando, onPedidoTerminado }: Props) {
+export default function SeguimientoPedido({ token, tienda, enlaceWhatsapp, onSeguirComprando, onPedidoTerminado }: Props) {
   const [pedido, setPedido] = useState<PedidoSeguimiento | null>(null);
   const [noEncontrado, setNoEncontrado] = useState(false);
   const estadoAnteriorRef = useRef<EstadoPedido | null>(null);
@@ -51,7 +53,7 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
   const consultar = useCallback(async () => {
     try {
       const datos = await tiendaApi.seguimiento(token, tienda.entorno);
-      // Suena y vibra en el celular del cliente cuando su pedido avanza (listo, en camino, entregado).
+      // Suena y vibra en el celular del cliente cuando su pedido avanza (listo, en camino).
       if (
         estadoAnteriorRef.current &&
         estadoAnteriorRef.current !== datos.estado &&
@@ -123,13 +125,11 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
   const cancelado = pedido.estado === "CANCELADO";
   const esDelivery = pedido.tipoEntrega === "DELIVERY";
   const indiceActual = esDelivery
-    ? pedido.estado === "ENTREGADO"
-      ? 3
-      : pedido.estado === "EN_CAMINO"
-        ? 2
-        : pedido.estado === "LISTO"
-          ? 1
-          : 0
+    ? pedido.estado === "EN_CAMINO" || pedido.estado === "ENTREGADO"
+      ? 2
+      : pedido.estado === "LISTO"
+        ? 1
+        : 0
     : pedido.estado === "LISTO" || pedido.estado === "ENTREGADO"
       ? 1
       : 0;
@@ -142,7 +142,9 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
       detalle:
         pedido.medioPago === "Yape"
           ? "La tienda está verificando tu pago con Yape."
-          : "La tienda recibió tu pedido y lo va a confirmar.",
+          : enlaceWhatsapp
+            ? "Envía el mensaje de WhatsApp para que la tienda te lo confirme."
+            : "La tienda recibió tu pedido y lo va a confirmar.",
     },
     {
       estado: "LISTO" as const,
@@ -157,13 +159,7 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
       detalle:
         pedido.medioPago === "Efectivo"
           ? `El repartidor va a tu dirección. Ten listo ${formatoSoles(pedido.total)} en efectivo.`
-          : "El repartidor va a tu dirección.",
-    },
-    {
-      estado: "ENTREGADO" as const,
-      icono: CircleCheckBig,
-      titulo: "Entregado",
-      detalle: "¡Gracias por tu compra!",
+          : "El repartidor va a tu dirección. ¡Gracias por tu compra!",
     },
   ];
 
@@ -175,7 +171,9 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
       detalle:
         pedido.medioPago === "Yape"
           ? "La tienda está verificando tu pago con Yape."
-          : "La tienda está preparando tu pedido.",
+          : enlaceWhatsapp
+            ? "Envía el mensaje de WhatsApp para que la tienda te lo confirme."
+            : "La tienda está preparando tu pedido.",
     },
     {
       estado: "LISTO" as const,
@@ -211,6 +209,17 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
           </p>
         )}
       </div>
+
+      {enlaceWhatsapp && pedido.estado === "PENDIENTE" && (
+        <a
+          href={enlaceWhatsapp}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold active:scale-[0.99] transition"
+        >
+          <MessageCircle className="w-5 h-5" /> Enviar pedido por WhatsApp
+        </a>
+      )}
 
       {cancelado ? (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-5 flex gap-3">
@@ -273,9 +282,9 @@ export default function SeguimientoPedido({ token, tienda, onSeguirComprando, on
               : "Llevar a mi mesa"
             : pedido.tipoEntrega === "DELIVERY"
               ? `Delivery${pedido.direccionEntrega ? ` · ${pedido.direccionEntrega}` : ""}`
-              : "Recojo en caja"}
+              : "Recojo en tienda"}
           <span className="text-slate-300">·</span>
-          {pedido.medioPago}
+          {pedido.medioPago === "Por coordinar" ? "Pago por coordinar" : pedido.medioPago}
           <span className="text-slate-300">·</span>
           {pedido.tipoComprobante === "FACTURA"
             ? "Factura"

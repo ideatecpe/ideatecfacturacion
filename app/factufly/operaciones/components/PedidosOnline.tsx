@@ -5,11 +5,8 @@ import {
   AlertTriangle,
   Banknote,
   Bike,
-  Check,
-  Copy,
   MapPin,
   MessageCircle,
-  Navigation,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -48,17 +45,17 @@ const MOTIVO_YAPE_RECHAZADO = "No pudimos confirmar tu pago con Yape. Acércate 
 
 /**
  * El cajero cobra (o verifica el Yape y cobra) o cancela. Al emitir la venta el pedido
- * queda "Listo" y se cierra, salvo el delivery: ese sigue a la vista con "Salió a
- * reparto" (el cliente ve "en camino") y "Entregado".
+ * queda "Listo" y se cierra, salvo el delivery: ese se cierra con "Salió a reparto" (el
+ * cliente ve "en camino"). La entrega no se marca: la caja no tiene cómo saberla.
  */
 const porCobrar = (p: PedidoOnline) =>
   !p.cobrado && (p.estado === "PENDIENTE" || p.estado === "ACEPTADO" || p.estado === "LISTO");
 
-/** Delivery ya cobrado que falta despachar o entregar: sigue a la vista hasta marcarlo entregado. */
-const enReparto = (p: PedidoOnline) =>
-  p.tipoEntrega === "DELIVERY" && p.cobrado && (p.estado === "LISTO" || p.estado === "EN_CAMINO");
+/** Delivery ya cobrado que falta despachar: sigue a la vista hasta que sale a reparto. */
+const porDespachar = (p: PedidoOnline) =>
+  p.tipoEntrega === "DELIVERY" && p.cobrado && p.estado === "LISTO";
 
-const porAtender = (p: PedidoOnline) => porCobrar(p) || enReparto(p);
+const porAtender = (p: PedidoOnline) => porCobrar(p) || porDespachar(p);
 
 const ETIQUETA_ESTADO: Record<EstadoPedido, { texto: string; clase: string }> = {
   PENDIENTE: { texto: "Nuevo", clase: "bg-rose-100 text-rose-700" },
@@ -334,8 +331,7 @@ export default function PedidosOnline({ sucursalId, accessToken }: Props) {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-gray-900">Pedidos online</h2>
-                  <p className="text-[11px] text-gray-400 flex items-center gap-1.5">
-                    <span className={`h-1.5 w-1.5 rounded-full ${tiempoReal ? "bg-emerald-500" : "bg-amber-400"}`} />
+                  <p className="text-[11px] text-gray-400">
                     {!tiendaActiva
                       ? "La tienda está desactivada"
                       : tiempoReal
@@ -487,27 +483,17 @@ function lineaDeCobro(p: PedidoOnline): string {
     return `Cobrar ${soles(p.total)} en efectivo${vuelto}`;
   }
   if (p.medioPago === "Tarjeta") return `Cobrar ${soles(p.total)} con tarjeta (llevar el POS)`;
+  if (p.medioPago === "Por coordinar") return `Total ${soles(p.total)} (pago coordinado con la tienda)`;
   return `Pago por Yape: ${soles(p.total)}`;
 }
 
 /**
- * Dirección de un pedido con delivery y lo necesario para pasárselo al repartidor:
- * enlace de Google Maps con la ruta, copiarlo, o enviarlo por WhatsApp con los datos del pedido.
+ * Dirección de un pedido con delivery y sus dos salidas a WhatsApp: pasárselo al repartidor
+ * (con los datos del pedido y la ruta en Google Maps) o escribirle al cliente.
  */
 function EntregaDelivery({ pedido }: { pedido: PedidoOnline }) {
-  const [copiado, setCopiado] = useState(false);
   const enlace = urlComoLlegar(pedido);
   if (!enlace || !pedido.direccionEntrega) return null;
-
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(enlace);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
-    } catch {
-      /* el enlace sigue disponible en "Cómo llegar" */
-    }
-  };
 
   const mensaje = [
     `*Delivery · Pedido #${pedido.numero}*`,
@@ -542,24 +528,6 @@ function EntregaDelivery({ pedido }: { pedido: PedidoOnline }) {
       </p>
 
       <div className="pl-5 flex flex-wrap gap-1.5">
-        <a
-          href={enlace}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Abre Google Maps con la ruta hasta el punto de entrega"
-          className={`${boton} bg-white border-sky-200 text-sky-700 hover:bg-sky-50`}
-        >
-          <Navigation size={11} /> Cómo llegar
-        </a>
-        <button
-          type="button"
-          onClick={copiar}
-          title="Copia el enlace de Google Maps para pegarlo donde quieras"
-          className={`${boton} bg-white border-gray-200 text-gray-600 hover:bg-gray-50`}
-        >
-          {copiado ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
-          {copiado ? "Copiado" : "Copiar enlace"}
-        </button>
         <a
           href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}
           target="_blank"
@@ -609,22 +577,18 @@ function TarjetaPedido({
   onCambiarEstado: (estado: EstadoPedido) => void;
 }) {
   const activo = porCobrar(pedido);
-  const repartiendo = enReparto(pedido);
+  const despachar = porDespachar(pedido);
   const etiqueta = activo
     ? ETIQUETA_ESTADO.PENDIENTE
-    : repartiendo
-      ? pedido.estado === "EN_CAMINO"
-        ? ETIQUETA_ESTADO.EN_CAMINO
-        : { texto: "Por despachar", clase: "bg-amber-100 text-amber-800" }
-      : pedido.cobrado && pedido.estado !== "ENTREGADO"
-        ? ETIQUETA_ESTADO.LISTO
-        : ETIQUETA_ESTADO[pedido.estado];
+    : despachar
+      ? { texto: "Por despachar", clase: "bg-amber-100 text-amber-800" }
+      : ETIQUETA_ESTADO[pedido.estado];
   const yapePorVerificar = activo && pedido.medioPago === "Yape" && !!pedido.urlCapturaPago;
 
   return (
     <article
       className={`rounded-lg bg-white border shadow-xs overflow-hidden ${
-        activo ? "border-rose-300 ring-1 ring-rose-200" : repartiendo ? "border-sky-300 ring-1 ring-sky-100" : "border-gray-200"
+        activo ? "border-rose-300 ring-1 ring-rose-200" : despachar ? "border-sky-300 ring-1 ring-sky-100" : "border-gray-200"
       }`}
     >
       <header className="flex items-start gap-3 px-3.5 pt-3">
@@ -654,7 +618,7 @@ function TarjetaPedido({
               : "Llevar a mesa"
             : pedido.tipoEntrega === "DELIVERY"
               ? "Delivery"
-              : "Recoge en caja"}
+              : "Recoge en tienda"}
         </span>
         <span
           className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${
@@ -662,17 +626,21 @@ function TarjetaPedido({
               ? "bg-violet-50 text-violet-700"
               : pedido.medioPago === "Tarjeta"
                 ? "bg-sky-50 text-sky-700"
-                : "bg-emerald-50 text-emerald-700"
+                : pedido.medioPago === "Por coordinar"
+                  ? "bg-amber-50 text-amber-800"
+                  : "bg-emerald-50 text-emerald-700"
           }`}
         >
           {pedido.medioPago === "Yape" ? (
             <Smartphone size={12} />
           ) : pedido.medioPago === "Tarjeta" ? (
             <CreditCard size={12} />
+          ) : pedido.medioPago === "Por coordinar" ? (
+            <MessageCircle size={12} />
           ) : (
             <Banknote size={12} />
           )}
-          {pedido.medioPago}
+          {pedido.medioPago === "Por coordinar" ? "Pago por coordinar" : pedido.medioPago}
           {pedido.medioPago === "Efectivo" && pedido.pagaCon != null && (
             <span className="font-normal">
               · paga con {soles(pedido.pagaCon)} · vuelto {soles(Math.max(0, pedido.pagaCon - pedido.total))}
@@ -783,29 +751,17 @@ function TarjetaPedido({
             </button>
           </div>
         </div>
-      ) : repartiendo ? (
+      ) : despachar ? (
         <div className="border-t border-gray-100 px-3.5 py-2.5 flex gap-2">
-          {pedido.estado === "LISTO" ? (
-            <button
-              type="button"
-              onClick={() => onCambiarEstado("EN_CAMINO")}
-              disabled={procesando}
-              className="flex-1 h-9 rounded-md bg-sky-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-sky-700 disabled:opacity-50"
-              title="El cliente ve que su pedido va en camino"
-            >
-              {procesando ? <Loader2 size={13} className="animate-spin" /> : <Bike size={14} />} Salió a reparto
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onCambiarEstado("ENTREGADO")}
-              disabled={procesando}
-              className="flex-1 h-9 rounded-md bg-emerald-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-emerald-700 disabled:opacity-50"
-              title={pedido.medioPago === "Efectivo" ? "El repartidor entregó y cobró el efectivo" : "El repartidor entregó el pedido"}
-            >
-              {procesando ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={14} />} Entregado
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onCambiarEstado("EN_CAMINO")}
+            disabled={procesando}
+            className="flex-1 h-9 rounded-md bg-sky-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-sky-700 disabled:opacity-50"
+            title="El cliente ve que su pedido va en camino y el pedido pasa a Cerrados hoy"
+          >
+            {procesando ? <Loader2 size={13} className="animate-spin" /> : <Bike size={14} />} Salió a reparto
+          </button>
         </div>
       ) : (
         activo && (

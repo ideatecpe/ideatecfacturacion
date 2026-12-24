@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   Loader2,
+  MessageCircle,
   Palette,
   PlayCircle,
   Plus,
@@ -18,11 +19,10 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { useToast } from "@/app/components/ui/Toast";
-import { HorarioDia, TiendaOnlineConfig, mesaDeQr, pedidosOnlineApi, urlMesa, urlTiendaPublica } from "@/lib/pedidosOnline";
+import { HorarioDia, PAGO_EN_TIENDA, TiendaOnlineConfig, mesaDeQr, pedidosOnlineApi, urlMesa, urlTiendaPublica } from "@/lib/pedidosOnline";
 import { COLORES_TIENDA_ORIGINALES, contraste, luminancia, normalizarHex, variablesTemaTienda } from "@/lib/colores";
 import { QrPersonalizado } from "./QrPersonalizado";
 import ConfigDelivery from "./ConfigDelivery";
-import ConfigBanners, { borrarImagenBanner } from "./ConfigBanners";
 
 interface Props {
   sucursalId: number;
@@ -40,6 +40,7 @@ const CONFIG_INICIAL: TiendaOnlineConfig = {
   aceptaYape: false,
   yapeNumero: null,
   yapeTitular: null,
+  whatsappPedidos: null,
   permiteRecojo: true,
   permiteMesa: true,
   mostrarAgotados: true,
@@ -139,10 +140,6 @@ export function ConfigTiendaOnline({ sucursalId, entorno, accessToken, canEdit }
   const [guardadoSlug, setGuardadoSlug] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const qrRef = useRef<HTMLDivElement>(null);
-  // Imágenes del banner que ya están guardadas: al quitarlas se borran de Cloudflare
-  // recién cuando se guarda (si no se guarda, la tienda las sigue usando).
-  const [idsBannersGuardados, setIdsBannersGuardados] = useState<ReadonlySet<string>>(new Set());
-  const idsDe = (c: TiendaOnlineConfig) => new Set(c.banners.map((b) => b.imageId).filter((id): id is string => !!id));
 
   useEffect(() => {
     if (!accessToken) return;
@@ -152,7 +149,6 @@ export function ConfigTiendaOnline({ sucursalId, entorno, accessToken, canEdit }
         // Una API sin la reasignación de QR no manda mesasQr: cada QR en su mesa.
         const cargada = { ...c, mesasQr: c.mesasQr ?? [], banners: c.banners ?? [] };
         setConfig(cargada);
-        setIdsBannersGuardados(idsDe(cargada));
         // Solo hay enlace publicado si la tienda ya se guardó alguna vez.
         setGuardadoSlug(c.activa ? c.slug : null);
       })
@@ -207,12 +203,6 @@ export function ConfigTiendaOnline({ sucursalId, entorno, accessToken, canEdit }
       const nueva = { ...guardada, mesasQr: guardada.mesasQr ?? [], banners: guardada.banners ?? [] };
       setConfig(nueva);
       setGuardadoSlug(guardada.activa ? guardada.slug : null);
-      // Las imágenes que se quitaron del banner ya no las usa nadie.
-      const vigentes = idsDe(nueva);
-      idsBannersGuardados.forEach((id) => {
-        if (!vigentes.has(id)) void borrarImagenBanner(id);
-      });
-      setIdsBannersGuardados(vigentes);
       showToast(mensajeExito, "success");
       return true;
     } catch (e) {
@@ -472,14 +462,6 @@ export function ConfigTiendaOnline({ sucursalId, entorno, accessToken, canEdit }
         </label>
       </div>
 
-      {/* ── Banner del encabezado ── */}
-      <ConfigBanners
-        banners={config.banners}
-        onChange={(b) => cambiar("banners", b)}
-        idsGuardados={idsBannersGuardados}
-        disabled={deshabilitado}
-      />
-
       {/* ── Colores de la tienda y de los QR ── */}
       <div className="px-4 py-4 bg-white space-y-4">
         <div>
@@ -609,6 +591,30 @@ export function ConfigTiendaOnline({ sucursalId, entorno, accessToken, canEdit }
         </div>
       </div>
 
+      {/* ── WhatsApp que recibe los pedidos ── */}
+      <div className="px-4 py-3 bg-white">
+        <label className="block max-w-sm">
+          <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
+            <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> WhatsApp para recibir pedidos
+          </span>
+          <input
+            value={config.whatsappPedidos ?? ""}
+            onChange={(e) => cambiar("whatsappPedidos", e.target.value.replace(/\D/g, "").slice(0, 15) || null)}
+            disabled={deshabilitado}
+            inputMode="tel"
+            placeholder="Ej.: 987654321"
+            className="mt-1 w-full h-9 rounded-md border border-gray-200 px-2.5 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 disabled:bg-gray-50"
+          />
+        </label>
+        <p className="mt-1.5 text-xs text-gray-400">
+          Al enviar su pedido, al cliente se le abre WhatsApp con el detalle listo para mandarlo a este número, y ahí
+          confirmas y coordinas el pago. El pedido también llega a la caja, en Pedidos. Si lo dejas vacío se usa el
+          teléfono de la sucursal, siempre que sea un celular.
+        </p>
+      </div>
+
+      {/* ── Medios de pago (desactivado por ahora: ver PAGO_EN_TIENDA) ── */}
+      {PAGO_EN_TIENDA && (
       <div className="px-4 py-3 bg-white">
         <p className="text-xs font-semibold text-gray-700 mb-2">Medios de pago</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -642,11 +648,12 @@ export function ConfigTiendaOnline({ sucursalId, entorno, accessToken, canEdit }
           </div>
         )}
       </div>
+      )}
 
       <div className="px-4 py-3 bg-white">
         <p className="text-xs font-semibold text-gray-700 mb-2">Entrega y catálogo</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          <Opcion etiqueta="Recojo en caja" checked={config.permiteRecojo} onChange={(v) => cambiar("permiteRecojo", v)} disabled={deshabilitado} />
+          <Opcion etiqueta="Recojo en tienda" checked={config.permiteRecojo} onChange={(v) => cambiar("permiteRecojo", v)} disabled={deshabilitado} />
           <Opcion etiqueta="Llevar a la mesa" checked={config.permiteMesa} onChange={(v) => cambiar("permiteMesa", v)} disabled={deshabilitado} />
           <Opcion etiqueta="Delivery" checked={config.permiteDelivery} onChange={(v) => cambiar("permiteDelivery", v)} disabled={deshabilitado} />
           <Opcion etiqueta="Mostrar agotados" checked={config.mostrarAgotados} onChange={(v) => cambiar("mostrarAgotados", v)} disabled={deshabilitado} />
