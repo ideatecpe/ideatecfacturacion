@@ -307,7 +307,7 @@ export default function PedidosOnline({ sucursalId, accessToken }: Props) {
       <button
         type="button"
         onClick={abrirPanel}
-        className={`relative h-9.5 flex items-center justify-center gap-1.5 px-3 rounded-md text-xs font-semibold border shadow-sm shrink-0 cursor-pointer active:scale-[0.98] transition-all ${
+        className={`h-9.5 flex items-center justify-center gap-1.5 px-3 rounded-md text-xs font-semibold border shadow-sm shrink-0 cursor-pointer active:scale-[0.98] transition-all ${
           sinVer > 0
             ? "bg-rose-600 border-rose-600 text-white animate-pulse"
             : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-brand-blue"
@@ -317,7 +317,7 @@ export default function PedidosOnline({ sucursalId, accessToken }: Props) {
         <ShoppingBag size={14} />
         <span className="hidden sm:inline">Pedidos</span>
         {activos.length > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-[10px] font-bold text-gray-900 flex items-center justify-center tabular-nums shadow-sm">
+          <span className="min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-[10px] leading-none font-bold text-gray-900 flex items-center justify-center tabular-nums">
             {activos.length}
           </span>
         )}
