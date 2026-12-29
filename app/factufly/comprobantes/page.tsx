@@ -22,6 +22,8 @@ import {
   Upload,
 } from "lucide-react";
 import { useToast } from "@/app/components/ui/Toast";
+import { useCertificadoDigital } from "@/hooks/useCertificadoDigital";
+import { MENSAJE_CERTIFICADO_VENCIDO } from "@/lib/certificadoDigital";
 import { cn } from "@/app/utils/cn";
 import { useAuth } from "@/context/AuthContext";
 import { useConfiguracion } from "@/hooks/useConfiguracion";
@@ -198,6 +200,14 @@ export default function VerComprobantesPage() {
 
   //CARGA MASIVA
   const [showModalCargaMasiva, setShowModalCargaMasiva] = useState(false);
+  const { vencido: certificadoVencido } = useCertificadoDigital();
+  const abrirCargaMasiva = () => {
+    if (certificadoVencido) {
+      showToast(MENSAJE_CERTIFICADO_VENCIDO, "error");
+      return;
+    }
+    setShowModalCargaMasiva(true);
+  };
   const { empresa } = useEmpresaEmisor();
 
   const hoy = new Intl.DateTimeFormat("en-CA", {
@@ -838,7 +848,7 @@ export default function VerComprobantesPage() {
         />
       )}
 
-      {showModalCargaMasiva && (
+      {showModalCargaMasiva && !certificadoVencido && (
         <ModalCargaMasivaComprobantes
           onClose={() => setShowModalCargaMasiva(false)}
           onCargaExitosa={() => cargarComprobantes(0)}
@@ -1030,7 +1040,7 @@ export default function VerComprobantesPage() {
               </Button>
             )}
             {config?.cargaComprobantes && (
-              <Button className="py-2.5 px-3 text-xs rounded-md h-auto" onClick={() => setShowModalCargaMasiva(true)}>
+              <Button className="py-2.5 px-3 text-xs rounded-md h-auto" onClick={abrirCargaMasiva}>
                 <Upload className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Carga Masiva</span>
               </Button>

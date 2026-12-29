@@ -47,7 +47,7 @@ import { scanImageData } from "@undecaf/zbar-wasm";
 
 import axios from "axios";
 import { useAuth } from "@/context/AuthContext";
-import { useConfiguracion } from "@/hooks/useConfiguracion";
+import { aplicaSunat, useConfiguracion } from "@/hooks/useConfiguracion";
 import { useProductosSucursal } from "@/app/factufly/productos/gestioProductos/useProductosSucursal";
 import { useCategoriasLista } from "@/app/factufly/productos/gestioProductos/useCategoriasLista";
 import { ProductoSucursal } from "@/app/factufly/productos/gestioProductos/Producto";
@@ -65,6 +65,8 @@ import { formatoFechaActual } from "@/app/components/ui/formatoFecha";
 import { numeroAlertas } from "@/app/components/ui/numeroAlertas";
 import { avisarStockBajoWhatsapp } from "@/app/factufly/productos/gestioProductos/stockAlerta";
 import { useToast } from "@/app/components/ui/Toast";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
+import { MENSAJE_CERTIFICADO_VENCIDO, estaVencido, leerVencimiento } from "@/lib/certificadoDigital";
 import { coincideBusqueda, normalizarTexto, puntajeBusqueda } from "@/app/utils/normalizarTexto";
 import {
   generarXml,
@@ -2648,6 +2650,10 @@ export function CajaAutopagoVista({
   };
 
   const emitirVenta = async (conImpresion = false) => {
+    if (tipoComprobante !== "Nota de Venta" && estaVencido(leerVencimiento(user?.ruc))) {
+      showToast(MENSAJE_CERTIFICADO_VENCIDO, "error");
+      return;
+    }
     if (buscaClientePorNombre) {
       showToast("Elige el cliente de la lista, escribe su documento o borra el texto", "error");
       return;
@@ -4687,6 +4693,17 @@ export function CajaAutopagoVista({
 
 
 export default function CajaAutopago() {
+  const { config } = useConfiguracion();
+  // Sin SUNAT solo se emiten notas de venta, que no llevan firma: el certificado no importa.
+  if (!aplicaSunat(config)) return <CajaAutopagoContenido />;
+  return (
+    <RequiereCertificadoVigente permiteNotaVenta={!!config?.useNotaVenta}>
+      <CajaAutopagoContenido />
+    </RequiereCertificadoVigente>
+  );
+}
+
+function CajaAutopagoContenido() {
   const { user } = useAuth();
   const sucursalId = user?.sucursalID ? parseInt(user.sucursalID) : null;
 

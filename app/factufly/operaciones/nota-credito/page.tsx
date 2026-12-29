@@ -14,6 +14,7 @@ import { actualizarStock } from "../../productos/gestioProductos/actualizarStock
 import { devolverStock } from "../../productos/gestioProductos/devolverStock";
 import axios from "axios";
 import { useToast } from "@/app/components/ui/Toast";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
 import { useSucursal } from "../boleta/gestionBoletas/useSucursal";
 import { useSucursalRuc } from "../boleta/gestionBoletas/useSucursalRuc";
 import { useEmpresaEmisor } from "../boleta/gestionBoletas/useEmpresaEmisor";
@@ -1532,9 +1533,11 @@ function NotaCreditoContent() {
 
 export default function NotaCreditoPage() {
   return (
-    <Suspense fallback={null}>
-      <NotaCreditoContent />
-    </Suspense>
+    <RequiereCertificadoVigente>
+      <Suspense fallback={null}>
+        <NotaCreditoContent />
+      </Suspense>
+    </RequiereCertificadoVigente>
   );
 }
 

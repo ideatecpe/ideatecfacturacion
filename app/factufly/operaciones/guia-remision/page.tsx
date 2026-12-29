@@ -15,6 +15,7 @@ import { Card } from "@/app/components/ui/Card";
 import { useAuth } from "@/context/AuthContext";
 import { useEffect, useState, Suspense } from "react";
 import { useToast } from "@/app/components/ui/Toast";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
 import ModalPuntoDireccion, {
   DireccionSeleccionada,
 } from "@/app/components/guia/ModalPuntoDireccion";
@@ -2506,9 +2507,11 @@ function GuiaRemisionContent() {
 
 export default function GuiaRemisionPage() {
   return (
-    <Suspense fallback={null}>
-      <GuiaRemisionContent />
-    </Suspense>
+    <RequiereCertificadoVigente>
+      <Suspense fallback={null}>
+        <GuiaRemisionContent />
+      </Suspense>
+    </RequiereCertificadoVigente>
   );
 }
 
