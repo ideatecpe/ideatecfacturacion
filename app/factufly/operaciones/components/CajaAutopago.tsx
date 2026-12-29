@@ -4381,7 +4381,7 @@ export function CajaAutopagoVista({
                             key={m.nombre}
                             type="button"
                             onClick={() => setMedioPago(m.nombre)}
-                            className={`group relative w-[89px] h-[65px] aspect-square rounded-xl overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.98] ${
+                            className={`group relative w-22.25 h-16.25 aspect-square rounded-xl overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.98] ${
                               activo
                                 ? "border-[3px] border-[#008000] ring-4 ring-[#008000]/25 shadow-lg shadow-[#008000]/20 scale-[1.03] z-10 opacity-100"
                                 : "border border-gray-200 hover:border-gray-300 opacity-70 hover:opacity-85 grayscale-35 hover:grayscale-0 saturate-75 hover:saturate-100 scale-100"
