@@ -158,7 +158,7 @@ export function useCargaMasiva(accessToken: string, empresa: any, user: any) {
       ["B - Detalle / Descripción: Producto o servicio facturado.", false, "FF1E293B"],
       ["C - Cantidad: Número mayor a 0.", false, "FF1E293B"],
       ["D - Precio Unitario con IGV incluido: precio de venta al público.", false, "FF1E293B"],
-      ["E - IGV %: Solo se aceptan los valores 18 o 10.5", false, "FF1E293B"],
+      ["E - IGV %: Solo se aceptan los valores 18 o 15", false, "FF1E293B"],
       ["F - Tipo: Escriba 'Bien' (unidad NIU) o 'Servicio' (unidad ZZ).", false, "FF1E293B"],
       ["G - Moneda: PEN (soles) o USD (dólares).", false, "FF1E293B"],
       ["", false, "FF1E293B"],

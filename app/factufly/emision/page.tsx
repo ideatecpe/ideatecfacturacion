@@ -2238,8 +2238,10 @@ export default function EmisionRapidaPage({
                                 }
                                 className="w-full py-1.5 px-1 bg-gray-50 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-blue/50"
                               >
-                                <option value={18}>18</option>
-                                <option value={10.5}>10.5</option>
+                                {/* La tasa del ítem siempre aparece, aunque ya no se ofrezca (10.5% hasta 2026). */}
+                                {[...new Set([18, 15, item.porcentajeIGV])].map((tasa) => (
+                                  <option key={tasa} value={tasa}>{tasa}</option>
+                                ))}
                               </select>
                             )}
                           </td>

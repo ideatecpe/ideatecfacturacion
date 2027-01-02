@@ -351,7 +351,7 @@ export default function SunatPage() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const [igv, setIgv] = useState<"18" | "10.5">("18");
+  const [igv, setIgv] = useState<"18" | "15">("18");
 
   const upd = (key: keyof Config) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setConfig((c) => ({ ...c, [key]: e.target.value, saved: false }));
@@ -400,7 +400,7 @@ export default function SunatPage() {
           saved: !!(data.solUsuario && data.solClave),
         });
 
-        setIgv((String(data.igv ?? "18") as "18" | "10.5"));
+        setIgv((String(data.igv ?? "18") as "18" | "15"));
 
         setEnvLoaded(true);
       } catch {
@@ -665,9 +665,9 @@ export default function SunatPage() {
                   [
                     { key: "18", label: "18%", desc: "Tasa general del IGV" },
                     {
-                      key: "10.5",
-                      label: "10.5%",
-                      desc: "Tasa reducida aplicable a ciertos sectores",
+                      key: "15",
+                      label: "15%",
+                      desc: "Tasa reducida 2027 para restaurantes y hoteles MYPE",
                     },
                   ] as const
                 ).map((tasa) => (

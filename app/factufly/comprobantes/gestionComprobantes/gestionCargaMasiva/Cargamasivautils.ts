@@ -186,7 +186,7 @@ export async function parsearExcel(file: File): Promise<{
     if (!detalle) erroresFila.push(`Fila ${i + 1}: Detalle vacío`);
     if (cantidad <= 0) erroresFila.push(`Fila ${i + 1}: Cantidad debe ser mayor a 0`);
     if (precioUnitario <= 0) erroresFila.push(`Fila ${i + 1}: Precio unitario debe ser mayor a 0`);
-    if (igv !== 18 && igv !== 10.5) erroresFila.push(`Fila ${i + 1}: IGV debe ser 18 o 10.5`);
+    if (igv !== 18 && igv !== 15) erroresFila.push(`Fila ${i + 1}: IGV debe ser 18 o 15`);
 
     erroresGlobales.push(...erroresFila);
 

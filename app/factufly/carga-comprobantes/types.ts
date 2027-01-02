@@ -7,7 +7,7 @@ export type FilaCarga = {
   periodo: string;
   concepto: string;
   importe: number;
-  igv: number;          // % IGV: 0=exonerada, 18, 10.5
+  igv: number;          // % IGV: 0=exonerada, 18, 15
   moneda: string;       // PEN | USD
   correo: string;
   whatsapp: string;

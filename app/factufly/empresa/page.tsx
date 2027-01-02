@@ -1415,10 +1415,15 @@ export default function ConfiguracionPage() {
                   <div className="flex items-center justify-between gap-4 px-4 py-3 bg-white">
                     <div>
                       <p className="text-sm font-medium text-gray-800">IGV (%)</p>
-                      <p className="text-xs text-gray-400 mt-0.5">Porcentaje de IGV aplicado</p>
+                      <p className="text-xs text-gray-400 mt-0.5">18% general · 15% restaurantes y hoteles MYPE</p>
+                      {config.igv === "10.5" && (
+                        <p className="text-xs font-medium text-amber-700 mt-0.5">
+                          Tienes guardado 10.5%, que venció el 31/12/2026. Elige 15% y guarda.
+                        </p>
+                      )}
                     </div>
                     <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold">
-                      {(["18", "10.5"] as const).map((t) => (
+                      {(["18", "15"] as const).map((t) => (
                         <button
                           key={t}
                           type="button"
