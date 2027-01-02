@@ -28,6 +28,7 @@ import {
 
 import IncaPattern from "./IncaPattern";
 import { InstallAppButton } from "./InstallAppButton";
+import { marcarInicioSesion } from "./novedades/AvisoIgv2027";
 
 
 enum LoginStatus {
@@ -788,6 +789,7 @@ const LoginClient: React.FC = () => {
         return;
       }
       if (result?.ok) {
+        marcarInicioSesion();
         if (formData.rememberMe) {
           localStorage.setItem(
             "rememberedCredentials",

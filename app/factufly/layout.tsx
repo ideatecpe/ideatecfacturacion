@@ -29,6 +29,7 @@ import { ToastProvider, useToast } from "../components/ui/Toast";
 import { OfflineSalesProvider, useOfflineSales } from "../components/offline/OfflineSalesProvider";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { AvisoPedidosOnline } from "../components/pedidos/AvisoPedidosOnline";
+import { AvisoIgv2027 } from "../components/novedades/AvisoIgv2027";
 import { MenuItem, View } from "../types";
 import { cn } from "../utils/cn";
 import { useAuth } from "@/context/AuthContext";
@@ -524,6 +525,7 @@ export default function DashboardLayout({
           </div>
           {/* Los pedidos online avisan desde cualquier módulo, no solo en la caja. */}
           <AvisoPedidosOnline />
+          <AvisoIgv2027 />
         </OfflineGuard>
       </OfflineSalesProvider>
     </ToastProvider>
