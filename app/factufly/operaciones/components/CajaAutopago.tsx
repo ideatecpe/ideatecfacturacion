@@ -47,7 +47,7 @@ import { scanImageData } from "@undecaf/zbar-wasm";
 
 import axios from "axios";
 import { useAuth } from "@/context/AuthContext";
-import { useConfiguracion } from "@/hooks/useConfiguracion";
+import { aplicaSunat, useConfiguracion } from "@/hooks/useConfiguracion";
 import { useProductosSucursal } from "@/app/factufly/productos/gestioProductos/useProductosSucursal";
 import { useCategoriasLista } from "@/app/factufly/productos/gestioProductos/useCategoriasLista";
 import { ProductoSucursal } from "@/app/factufly/productos/gestioProductos/Producto";
@@ -65,6 +65,8 @@ import { formatoFechaActual } from "@/app/components/ui/formatoFecha";
 import { numeroAlertas } from "@/app/components/ui/numeroAlertas";
 import { avisarStockBajoWhatsapp } from "@/app/factufly/productos/gestioProductos/stockAlerta";
 import { useToast } from "@/app/components/ui/Toast";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
+import { MENSAJE_CERTIFICADO_VENCIDO, estaVencido, leerVencimiento } from "@/lib/certificadoDigital";
 import { coincideBusqueda, normalizarTexto, puntajeBusqueda } from "@/app/utils/normalizarTexto";
 import {
   generarXml,
@@ -2648,6 +2650,10 @@ export function CajaAutopagoVista({
   };
 
   const emitirVenta = async (conImpresion = false) => {
+    if (tipoComprobante !== "Nota de Venta" && estaVencido(leerVencimiento(user?.ruc))) {
+      showToast(MENSAJE_CERTIFICADO_VENCIDO, "error");
+      return;
+    }
     if (buscaClientePorNombre) {
       showToast("Elige el cliente de la lista, escribe su documento o borra el texto", "error");
       return;
@@ -4375,7 +4381,7 @@ export function CajaAutopagoVista({
                             key={m.nombre}
                             type="button"
                             onClick={() => setMedioPago(m.nombre)}
-                            className={`group relative w-[89px] h-[65px] aspect-square rounded-xl overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.98] ${
+                            className={`group relative w-22.25 h-16.25 aspect-square rounded-xl overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.98] ${
                               activo
                                 ? "border-[3px] border-[#008000] ring-4 ring-[#008000]/25 shadow-lg shadow-[#008000]/20 scale-[1.03] z-10 opacity-100"
                                 : "border border-gray-200 hover:border-gray-300 opacity-70 hover:opacity-85 grayscale-35 hover:grayscale-0 saturate-75 hover:saturate-100 scale-100"
@@ -4687,6 +4693,17 @@ export function CajaAutopagoVista({
 
 
 export default function CajaAutopago() {
+  const { config } = useConfiguracion();
+  // Sin SUNAT solo se emiten notas de venta, que no llevan firma: el certificado no importa.
+  if (!aplicaSunat(config)) return <CajaAutopagoContenido />;
+  return (
+    <RequiereCertificadoVigente permiteNotaVenta={!!config?.useNotaVenta}>
+      <CajaAutopagoContenido />
+    </RequiereCertificadoVigente>
+  );
+}
+
+function CajaAutopagoContenido() {
   const { user } = useAuth();
   const sucursalId = user?.sucursalID ? parseInt(user.sucursalID) : null;
 

@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import axios from "axios";
 import { useToast } from "@/app/components/ui/Toast";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
 import { useSucursal } from "../boleta/gestionBoletas/useSucursal";
 import { useSucursalRuc } from "../boleta/gestionBoletas/useSucursalRuc";
 import { useEmpresaEmisor } from "../boleta/gestionBoletas/useEmpresaEmisor";
@@ -1383,9 +1384,11 @@ function NotaDebitoContent() {
 
 export default function NotaDebitoPage() {
   return (
-    <Suspense fallback={null}>
-      <NotaDebitoContent />
-    </Suspense>
+    <RequiereCertificadoVigente>
+      <Suspense fallback={null}>
+        <NotaDebitoContent />
+      </Suspense>
+    </RequiereCertificadoVigente>
   );
 }
 

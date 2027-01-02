@@ -72,6 +72,7 @@ import { ModalItemsVelsat } from "@/app/components/modalEmision/Modalitemsvelsat
 import { obtenerTipoCambioVenta } from "@/app/utils/tipoCambioJsonPe";
 import { useConfiguracion } from "@/hooks/useConfiguracion";
 import CajaAutopago from "@/app/factufly/operaciones/components/CajaAutopago";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
 import React from "react";
 import { coincideBusqueda } from "@/app/utils/normalizarTexto";
 import {
@@ -5626,8 +5627,10 @@ function FacturaContent() {
 
 export default function FacturaPage() {
   return (
-    <Suspense fallback={null}>
-      <FacturaContent />
-    </Suspense>
+    <RequiereCertificadoVigente>
+      <Suspense fallback={null}>
+        <FacturaContent />
+      </Suspense>
+    </RequiereCertificadoVigente>
   );
 }

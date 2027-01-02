@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button }  from "@/app/components/ui/Button";
 import { Modal }   from "@/app/components/ui/Modal";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
 
 import { useCargaComprobantes }  from "./useCargaComprobantes";
 import { useNotificaciones }     from "./useNotificaciones";
@@ -44,6 +45,14 @@ const CAMPO_LABEL: Partial<Record<keyof FilaCarga, string>> = {
 };
 
 export default function CargaComprobantesPage() {
+  return (
+    <RequiereCertificadoVigente>
+      <CargaComprobantesContent />
+    </RequiereCertificadoVigente>
+  );
+}
+
+function CargaComprobantesContent() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [opcionId,  setOpcionId]  = useState<string | null>(null);
   const [dropPos,   setDropPos]   = useState({ top: 0, left: 0 });

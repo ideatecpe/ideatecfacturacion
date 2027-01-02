@@ -19,6 +19,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { formatoFechaActual } from "@/app/components/ui/formatoFecha";
 import { numeroAlertas } from "@/app/components/ui/numeroAlertas";
 import { useToast } from "@/app/components/ui/Toast";
+import { RequiereCertificadoVigente } from "@/app/factufly/operaciones/components/RequiereCertificadoVigente";
 import axios from "axios";
 import { Cliente } from "../clientes/gestionClientes/typesCliente";
 import { useClientesRuc } from "../clientes/gestionClientes/useClientesRuc";
@@ -95,7 +96,7 @@ function calcItem(item: ItemRapido) {
   return { baseIgv, montoIGV: 0, totalVentaItem: baseIgv, valorVenta: baseIgv };
 }
 
-export default function EmisionRapidaPage({
+function EmisionRapidaContent({
   tipoExterno,
 }: {
   tipoExterno?: TipoComprobante;
@@ -2736,5 +2737,13 @@ export default function EmisionRapidaPage({
         />
       )}
     </div>
+  );
+}
+
+export default function EmisionRapidaPage(props: { tipoExterno?: TipoComprobante }) {
+  return (
+    <RequiereCertificadoVigente>
+      <EmisionRapidaContent {...props} />
+    </RequiereCertificadoVigente>
   );
 }
